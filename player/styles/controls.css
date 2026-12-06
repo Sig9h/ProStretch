@@ -1,0 +1,396 @@
+/* ---------------------------------------------------------------- rows and the controls inside panels: the sync toggle, steppers, switches, thick sliders, segmented controls, the EQ and presets */
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 11px 16px;
+  text-align: left;
+  font-size: calc(17px * var(--ts, 1));
+}
+.row + .row::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 0;
+  top: 0;
+  height: .5px;
+  background: var(--sep);
+}
+.row small {
+  display: block;
+  color: var(--label2);
+  font-size: calc(13px * var(--ts, 1));
+  letter-spacing: -0.08px;
+  margin-top: 2px;
+}
+.row.action { color: var(--tint); }
+.row.action.destructive { color: var(--red); }
+.row.action:active { background: var(--fill3); }  /* the press feedback of the other rows is in panel.css */
+.row.disabled { opacity: .4; pointer-events: none; }
+#libInfo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* sync switch: a capsule button with two states, on / off (on = tint colour) */
+.toggle { position: relative; flex: none; display: block; }
+.toggle input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+.toggle span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 44px;
+  padding: 0 14px 0 11px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.24px;
+  color: var(--label);
+  background: var(--fill3);
+  transition: background-color .2s, color .2s, transform var(--spring-t) var(--spring), box-shadow .2s;
+}
+.toggle svg { width: 17px; height: 17px; }
+.toggle path { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.toggle input:checked + span {
+  background: var(--tint);
+  color: var(--on-tint);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 14px color-mix(in srgb, var(--tint) 40%, transparent);
+}
+.toggle input:active + span { transform: scale(.93); }
+.tabbing .toggle input:focus-visible + span {
+  outline: 3px solid color-mix(in srgb, var(--tint) 70%, transparent);
+  outline-offset: 2px;
+}
+.stepper { margin-left: auto; display: flex; align-items: center; height: 44px; }
+.step {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--label);
+  transition: transform var(--spring-t) var(--spring), background-color .15s;
+}
+.step svg { width: 18px; height: 18px; }
+.step svg path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.step:active { background: var(--fill3); transform: scale(.88); transition-duration: .08s; }
+.bpm-input {
+  width: 52px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  text-align: center;
+  padding: 0;
+  font: 700 18px/1 var(--font-rounded);
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.bpm-input::-webkit-inner-spin-button, .bpm-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.bpm-input:focus-visible { outline-offset: -2px; border-radius: 10px; }
+
+/* switch (the iOS 26 look: a 64×28 capsule track with a 39×24 capsule thumb inside; on = systemGreen).
+   While held the thumb swells slightly and turns from solid white into a translucent piece of glass, and back on release */
+.switch { position: relative; display: inline-block; width: 64px; height: 28px; flex: none; }
+/* the tappable area is a ring larger than the switch. Width and height must be stated: a checkbox is a "replaced element", and with only inset WebKit does not stretch it, leaving the original tiny box (the middle of the switch could not be tapped) */
+.switch input {
+  position: absolute;
+  left: -8px;
+  top: -8px;
+  width: calc(100% + 16px);
+  height: calc(100% + 16px);
+  -webkit-appearance: none;
+  appearance: none;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+.switch span {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--switch-off);
+  transition: background-color .25s ease;
+}
+.switch span::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 39px;
+  height: 24px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .16), 0 0 0 .5px rgba(0, 0, 0, .04);
+  transition: transform var(--spring-soft-t) var(--spring-soft), scale .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+.switch input:checked + span { background: var(--green); }
+.switch input:checked + span::after { transform: translateX(21px); }
+.switch input:active + span::after {
+  scale: 1.12 1.3;
+  background: rgba(255, 255, 255, .62);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .2), inset 0 0 0 .7px rgba(255, 255, 255, .95), inset 0 1.5px 0 #fff;
+}
+.tabbing .switch input:focus-visible + span {
+  outline: 3px solid color-mix(in srgb, var(--tint) 70%, transparent);
+  outline-offset: 2px;
+}
+
+/* the thick slider (slider.js): a rounded-rectangle bar with its name and value written inside; from the "origin" to the current value it is filled with a pale tint, and the current value is a vertical line */
+.row.stack > .bar-slider { flex: none; width: 100%; }
+.bar-slider {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--fill2);
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: ew-resize;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: scale var(--spring-t) var(--spring), opacity .2s, background-color .2s;
+}
+.bar-slider.active { scale: 1.012 1.07; background: var(--fill); }
+.bar-slider.bipolar::before {
+  content: "";
+  position: absolute;
+  left: var(--o, 50%);
+  top: 32%;
+  bottom: 32%;
+  width: 1px;
+  background: var(--label3);
+}
+.bs-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--tint) 26%, transparent);
+  pointer-events: none;
+}
+/* The line's position: moves evenly from 5px off the left edge to 5px off the right (--f = 0..1). It cannot "move by percentage and clamp at 5px from the ends":
+   then, near the end, the line would stand still while the fill kept moving, looking stuck. The fill's end uses the same formula as the line (slider.js) */
+.bs-thumb {
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: calc(5px + (100% - 10px) * var(--f, .5));
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--tint);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--tint) 45%, transparent);
+  pointer-events: none;
+}
+.bs-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 14px;
+  pointer-events: none;
+  font-size: 15px;
+  letter-spacing: -0.24px;
+}
+.bs-label { white-space: nowrap; }
+.bs-marks { color: var(--label2); }
+.bs-marks > span:nth-child(2) { position: absolute; left: 50%; transform: translateX(-50%); }
+.bs-value { font: 600 15px var(--font-rounded); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar-slider.disabled { opacity: .38; pointer-events: none; }
+.tabbing .bar-slider:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--tint) 70%, transparent);
+  outline-offset: 2px;
+}
+.bar-slider.vertical { flex: none; width: 44px; height: 128px; touch-action: none; cursor: ns-resize; }
+.bar-slider.vertical.active { scale: 1.07 1.012; }
+.bar-slider.vertical.bipolar::before {
+  left: 32%;
+  right: 32%;
+  top: auto;
+  bottom: var(--o, 50%);
+  width: auto;
+  height: 1px;
+}
+.vertical > .bs-fill { left: 0; right: 0; top: auto; }
+.vertical > .bs-thumb {
+  left: 9px;
+  right: 9px;
+  top: auto;
+  bottom: calc(5px + (100% - 10px) * var(--f, .5));
+  width: auto;
+  height: 4px;
+  margin: 0 0 -2px;
+}
+
+/* rows with a thick slider: no separator, the slider is a block of its own */
+.row.pad { padding: 4px 12px; min-height: 52px; gap: 12px; }
+/* a lone slider (metronome volume): the slider itself is the card (rather than a grey slider inside a grey card: two layers of rounded corners and two greys stacked do not match the rest) */
+.solo-bar { margin: 4px 8px 4px; }
+.solo-bar > .bar-slider { height: 52px; border-radius: 18px; background: var(--fill3); }
+.row.pad::before, .row.pad + .row::before { display: none; }
+.with-switch { display: flex; align-items: center; gap: 12px; }
+.row.stack {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+/* the heading row has a value on the right (balance): the value is tappable text (tap to type an exact number) */
+.cap-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
+.cap-val {
+  min-width: 44px;  /* still tappable when it is just a single "C" */
+  min-height: 36px;
+  padding: 0 2px;
+  text-align: right;
+  color: var(--tint);
+  font: 600 calc(15px * var(--ts, 1)) var(--font-rounded);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+.cap-val:active { opacity: .5; }
+/* Segmented control (the iOS 26 look): the selected segment is a small floating piece of glass that slides over when the selection changes (with a little bounce) and swells slightly while pressed.
+   The thumb is .seg::before, with its position and width measured by settings-panel.js and written into --sx / --sw (segments differ in width). If the selected segment changed its own background there would be no transition */
+.seg { position: relative; display: inline-flex; padding: 2px; border-radius: 999px; background: var(--fill3); }
+.seg::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: var(--sw, 0px);
+  translate: var(--sx, 0px) 0;
+  border-radius: 999px;
+  background: var(--seg-on);
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04), inset 0 1px 0 rgba(255, 255, 255, .45);
+  transition: translate .45s var(--spring-soft), width .3s var(--ease-out), scale var(--spring-t) var(--spring);
+}
+.seg:active::before { scale: 1.05 1.1; }
+.seg button {
+  position: relative;
+  min-width: 58px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 15px;
+  letter-spacing: -0.24px;
+  color: var(--label);
+  transition: color .2s, opacity .15s;
+}
+.seg button:active { opacity: .6; }
+.seg button[aria-checked="true"] { font-weight: 600; }
+/* the EQ's vertical sliders */
+.eq-bands { display: flex; justify-content: space-between; padding: 0 8px; }
+.eq-band { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 52px; }
+.eq-val { font: 600 12px/1 var(--font-rounded); font-variant-numeric: tabular-nums; color: var(--label2); }
+.eq-freq { font-size: 11px; line-height: 1; color: var(--label2); }
+.eq-bands.full { padding: 0; }
+.eq-bands.full .eq-band { width: 9%; min-width: 0; }
+.eq-bands.full .bar-slider.vertical { width: 100%; border-radius: 10px; }
+.eq-bands.full .vertical > .bs-thumb { left: 4px; right: 4px; }
+.eq-bands.full .eq-val { font-size: 10.5px; letter-spacing: -0.3px; }
+.eq-bands.full .eq-freq { font-size: 10px; letter-spacing: -0.2px; }
+.eq-bands.off .bs-fill, .eq-bands.off .bs-thumb { filter: grayscale(1); opacity: .55; }
+/* presets: in rows that fit (wrapping when they do not), not a scrolling strip, which could also be dragged up and down */
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 12px 0 4px; }
+.chip {
+  position: relative;
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--fill3);
+  font-size: calc(15px * var(--ts, 1));
+  letter-spacing: -0.24px;
+  color: var(--label);
+  transition: background-color .2s, color .2s, transform var(--spring-t) var(--spring);
+}
+.chip:active { transform: scale(.94); }
+.chip[aria-pressed="true"] { background: var(--tint); color: var(--on-tint); }
+/* range inputs (only the colour-tuning panel has them, color-panel.js, which draws its own track): the iOS slider, a 4px track with a 28px white round thumb */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  --p: 50%;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--tint) var(--p), var(--fill) var(--p));
+}
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--fill); }
+input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--tint); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 .5px 4px rgba(0, 0, 0, .12), 0 6px 13px rgba(0, 0, 0, .12);
+  border: 0;
+  transition: transform var(--spring-t) var(--spring);
+}
+input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.12); }
+input[type="range"]::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #fff;
+  border: 0;
+  box-shadow: 0 .5px 4px rgba(0, 0, 0, .12), 0 6px 13px rgba(0, 0, 0, .12);
+}
+.keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+  padding: 10px 16px;
+  font-size: calc(13px * var(--ts, 1));
+  letter-spacing: -0.08px;
+  color: var(--label2);
+}
+kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 6px;
+  margin-right: 4px;
+  border-radius: 6px;
+  background: var(--fill3);
+  box-shadow: inset 0 -1px 0 var(--sep);
+  font: 600 12px/1.5 var(--font);
+  color: var(--label);
+  text-align: center;
+}

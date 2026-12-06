@@ -1,0 +1,8 @@
+{
+ "format": "prostretch-models",
+ "version": 1,
+ "name": "e2e fixture",
+ "models": [
+  { "id": "tiny", "name": "Tiny (test)", "version": "1", "family": "scnet", "stems": ["drums", "bass", "other", "vocals"], "sampleRate": 44100, "chunk": 132300, "nfft": 4096, "hop": 1024, "url": "tiny.bin", "size": 26, "sha256": "fe352ce756fc2b5ad307bd0a6aeb965c06296b7fce5ee1c4082737e760a2b16e", "license": "MIT" }
+ ]
+}

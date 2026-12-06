@@ -1,0 +1,18 @@
+/* Messages from the native plugin (ProStretchFolderPlugin.swift). They reach the page's status line; player/platform/i18n.js lists the same texts. */
+"Cancelled" = "已取消";
+"The last folder can no longer be found" = "无法找到上次使用的文件夹";
+"No remembered folder" = "没有已保存的文件夹";
+"Unable to read this folder: %@" = "无法读取该文件夹：%@";
+"Invalid address" = "地址无效";
+"Unable to read this file: %@" = "无法读取该文件：%@";
+"Unable to read the library file: %@" = "无法读取曲库文件：%@";
+"No folder is open" = "没有打开的文件夹";
+"The folder has changed" = "文件夹已更换";
+"No content" = "没有内容";
+"Unable to write the library file: %@" = "无法写入曲库文件：%@";
+"Unable to write a temporary file: %@" = "无法写入临时文件：%@";
+"No save in progress" = "当前没有进行中的保存";
+"Unable to write: %@" = "无法写入：%@";
+"No window to show the dialog" = "无法显示对话框";
+/* The folder of bundled songs put into the app's own Documents on first launch ("On My iPhone › ProStretch" in Files) and opened by default */
+"Songs" = "歌曲";

@@ -1,0 +1,24 @@
+{
+  "name": "prostretch-app",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "ProStretch for iOS / Android (a Capacitor shell running the ../player web page)",
+  "license": "MPL-2.0",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "build:web:debug": "node scripts/build-web.mjs --debug",
+    "sync": "node scripts/build-web.mjs && cap sync",
+    "sync:android": "node scripts/build-web.mjs --models=android && cap sync android",
+    "ios": "node scripts/build-web.mjs --models=ios && cap sync ios && cap open ios",
+    "android": "node scripts/build-web.mjs --models=android && cap sync android && cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/ios": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}

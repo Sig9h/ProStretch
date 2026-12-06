@@ -1,0 +1,33 @@
+/* player.css — ProStretch's styles (the entry point: the rules live in styles/, this only imports them in order).
+ * Following Apple's Human Interface Guidelines (HIG) and Liquid Glass:
+ *   - Two layers: the content layer (spectrum, song list, laid straight on the blurred cover background) and the control layer (now playing, playback controls, waveform, bottom toolbar, settings panel).
+ *     The control layer is real liquid glass: glass.js uses the quick-liquid engine to add refraction (the edges bend what is behind), edge highlights and sheen;
+ *     on Safari / Firefox the engine falls back to CSS glass. When the engine is not loaded, the .glass:not(.ql-on) rules in styles/glass.css are the last resort.
+ *     Glass is used only in the control layer and never stacked (HIG: Liquid Glass is for navigation and controls, not content).
+ *   - Glass elements keep their corner radius in --glass-r (the engine reads it to compute the refraction map), and layout goes on the .ql-content inside (the engine's content layer).
+ *   - Colours are system colours (label / secondaryLabel / separator / fill, systemBlue / systemGreen / systemOrange), one set each for light and dark, following the system.
+ *   - Text sizes use Dynamic Type's default sizes: Body 17, Subheadline 15, Footnote 13, Caption 12, Headline 17 Semibold, Title 2 22.
+ *   - Controls that stand alone are at least 44×44 (round buttons, rows, the knobs). Those packed several to a row are smaller, as their system counterparts are
+ *     (segmented controls 32 high, presets and the slim strip 36, the S / M flags of a stem 34), and narrow phones shrink the playback and stepper buttons a little (styles/responsive.css).
+ *   - Corners are concentric (outer radius = inner radius + spacing).
+ *   - "Reduce Transparency", "Increase Contrast" and "Reduce Motion" are respected.
+ */
+
+/* The order is the cascade order: later files can override earlier ones (which is why wide screens and accessibility come later). New styles go into the matching file;
+   after editing, run node tools/format-css.mjs player/styles/*.css to format. */
+@import url("styles/tokens.css");          /* variables for system colours, glass and buttons (light / dark); the page's base rules */
+@import url("styles/glass.css");           /* the blurred cover background and glass (control layer) */
+@import url("styles/layout.css");          /* overall layout: one column in phone portrait (now playing, spectrum, the player: waveform bar and playback controls) */
+@import url("styles/list.css");            /* song list (content layer), the empty screen and its buttons */
+@import url("styles/dock.css");            /* bottom dock: the two knobs and files; the slim strip while the detail view is open; the dock standing at the side */
+@import url("styles/panel.css");           /* quick panel and the settings pages (navigation between pages, licences, log); the confirmation dialog */
+@import url("styles/detail.css");          /* detail view: fine waveform and loop */
+@import url("styles/controls.css");        /* rows and the controls inside panels: sync toggle, steppers, switches, thick sliders, segmented controls, EQ, presets */
+@import url("styles/list-tools.css");      /* list tools: search, sort and filter; the pop-up menus (a song's long-press menu, the number menu) */
+@import url("styles/export.css");          /* export panel */
+@import url("styles/overlays.css");        /* the bottom spacer, full-screen list, Dynamic Island notices, the drop target */
+@import url("styles/responsive.css");      /* the empty screen on small phones, mouse devices, small phones, tablets, wide screens */
+@import url("styles/accessibility.css");   /* accessibility: Reduce Transparency, Increase Contrast, Reduce Motion */
+@import url("styles/splash.css");          /* splash */
+@import url("styles/buttons.css");         /* button rims */
+@import url("styles/stems.css");           /* Models page, Separate and Export (with its mini game), batch separation */

@@ -1,0 +1,1021 @@
+<!doctype html>
+<!-- index.html — ProStretch's page: the whole UI structure is here; styles live in player.css and styles/, behaviour in app.js and ui/. The comment above each block says what it is -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f6fa">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>ProStretch</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff375f'/%3E%3Cpath d='M8 20v-4M12.5 22V10M17 20v-6M21.5 23V8M26 19v-2' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="player.css">
+<script src="theme-boot.js"></script>
+<!-- Splash: when the app (or the web page added to the home screen) opens, at first there is only the background (dark / light already set by theme-boot.js above), the flowing wave at the top and the name in the middle of the screen;
+     the rest of the UI is hidden (<html class="splashing">, see styles/splash.css); the wave grows from the still line of the paused state into an ever stronger surge,
+     then the UI comes in with an animation, the name fades, and the wave settles back. The moving part is in ui/spectrum.js (splash); this only hides the UI as early as possible.
+     Not done in ordinary browser tabs (?splash=1 in the URL shows it, ?splash=0 turns it off). If nobody takes over within 4 s (app.js failed), the UI is shown directly -->
+<script>
+(function () {
+  var q = location.search, root = document.documentElement;
+  var nat = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  var pwa = !!((window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone);
+  if (/[?&]splash=0/.test(q) || !(nat || pwa || /[?&]splash=1/.test(q))) return;
+  root.classList.add("splashing");
+  setTimeout(function () { if (!window.__splashTaken) root.classList.remove("splashing"); }, 4000);
+})();
+</script>
+</head>
+<body class="no-songs">
+<!-- the name in the middle of the screen during the splash (hidden otherwise; spectrum.js removes it once the splash is over) -->
+<div class="splash-word" id="splashWord" aria-hidden="true" data-i18n-skip>ProStretch</div>
+<!-- bottom of the content layer: the current song's cover, heavily blurred across the whole page, its colours showing through the glass controls -->
+<div class="ambient" aria-hidden="true"><div class="ambient-img" id="ambient"></div><div class="ambient-img"></div><div class="ambient-img"></div></div>
+
+<div class="app">
+  <!-- the top bar during batch separation (Settings → Models → Separate All Songs): which song, progress, estimated time left; on the right the processing speed (full speed / power saving, tap to switch) and stop -->
+  <div class="batch-bar" id="batchBar" hidden>
+    <span class="bb-text" id="bbText" role="status" data-i18n-skip></span>
+    <button class="md-btn plain bb-mode" id="bbMode" aria-label="Processing Speed" aria-describedby="bbModeText"><span id="bbModeText"></span><svg viewBox="0 0 10 14" width="8" height="11" aria-hidden="true"><path d="M2 5l3-3 3 3M2 9l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="md-btn plain" id="bbStop">Stop</button>
+  </div>
+  <!-- the top part: now playing + wave. Collapses entirely in the full-screen list (this outer layer runs the collapse animation; the glass inside keeps its size) -->
+  <div class="head" id="head"><div class="head-in">
+    <!-- now playing: cover, title, time (tap to open / close the detail view: fine waveform and loop). Long titles scroll back and forth by themselves -->
+    <header class="top glass" id="nowBar" role="button" tabindex="0" aria-expanded="false" aria-controls="detail" title="Show / hide details (D)">
+      <div class="ql-content">
+        <div class="cover" id="cover"></div>
+        <div class="now">
+          <div class="now-big" id="nowBig" aria-hidden="true">
+            <span class="nb-num" id="nbNum"></span>
+            <canvas class="nb-meter" id="nbMeter"></canvas>
+          </div>
+          <div class="title" id="title"><span id="titleText" class="idle">Not Playing</span></div>
+          <div class="artist" id="artist"></div>
+        </div>
+        <div class="time" id="time">0:00 / 0:00</div>
+        <svg class="top-more" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+      </div>
+    </header>
+    <!-- wave: the flowing colour wave / a scrolling waveform of the sound being played (chosen in settings) -->
+    <section class="spectrum" id="spectrum" aria-label="Waveform (tap to play / pause)">
+      <canvas id="specGlow" aria-hidden="true"></canvas>
+      <canvas id="spec"></canvas>
+      <canvas id="specGl" aria-hidden="true"></canvas>
+      <div class="bpm-badge" id="bpmBadge"></div>
+      <div class="status" id="status" role="status"></div>
+    </section>
+  </div></div>
+  <!-- list tools: search, sort and filter (pop up in the full-screen list; always above the list on wide screens) -->
+  <div class="tools-wrap"><div class="list-tools" id="listTools">
+    <label class="search glass"><span class="ql-content">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15.2 15.2L20 20"/></svg>
+      <input type="search" id="search" placeholder="Search title, artist" aria-label="Search title, artist" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <button class="search-clear" id="searchClear" aria-label="Clear search" hidden>
+        <svg viewBox="0 0 24 24"><path d="M8 8l8 8M16 8l-8 8"/></svg>
+      </button>
+    </span></label>
+    <button class="round glass" id="sortBtn" aria-label="Sort and filter" aria-expanded="false" aria-controls="sortMenu"><span class="ql-content"><svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></svg></span></button>
+  </div></div>
+  <!-- The detail view (opened by tapping the "now playing" bar at the top): the list and the flowing wave above make way for a draggable fine waveform + loop.
+         A / B = set the current position as the in / out point (songs with beats snap to the nearest beat); setting the out point starts looping;
+         Loop = on / off (no points set yet and the song has beats: loop one bar from the current beat); Save = record the current A–B among this song's loop points -->
+  <section class="detail" id="detail" aria-label="Details" hidden inert>
+    <div class="dt-time" id="dtTime" aria-hidden="true" data-i18n-skip>0:00.00</div>
+    <div class="dt-wave" id="dtWave"></div>
+    <div class="dt-row">
+      <button class="dt-btn dt-point" id="dtA" aria-label="Set the loop in point (A) at the current position" aria-describedby="dtAVal" title="Tap to set at the current position. Touch and hold, then drag sideways to adjust.">
+        <b>A</b>
+        <small id="dtAVal">In</small>
+      </button>
+      <button class="dt-btn dt-point" id="dtB" aria-label="Set the loop out point (B) at the current position" aria-describedby="dtBVal" title="Tap to set at the current position. Touch and hold, then drag sideways to adjust.">
+        <b>B</b>
+        <small id="dtBVal">Out</small>
+      </button>
+      <button class="dt-btn" id="dtLoop" aria-pressed="false" aria-label="Loop" aria-describedby="dtLoopVal dtLoopSub">
+        <!-- the loop icon is adapted from Lucide's "repeat" (ISC, Copyright (c) 2026 Lucide Icons and Contributors; see THIRD_PARTY_NOTICES.md) -->
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3.5l3.5 3.5L17 10.5M20.5 7H8a4.5 4.5 0 0 0-4.5 4.5v.5M7 20.5L3.5 17 7 13.5M3.5 17H16a4.5 4.5 0 0 0 4.5-4.5V12"/></svg>
+        <small id="dtLoopVal">Loop</small>
+        <small class="dt-sub" id="dtLoopSub" hidden></small>
+      </button>
+      <button class="dt-btn" id="dtSave" aria-label="Save this loop">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <small>Save</small>
+      </button>
+    </div>
+    <div class="dt-chips">
+      <button class="chip" id="dtHalf" aria-label="Halve the loop length">÷ 2</button>
+      <button class="chip" id="dtDouble" aria-label="Double the loop length">× 2</button>
+      <button class="chip" id="dtSnap" aria-pressed="true">Snap to Beat</button>
+      <button class="chip" id="dtClear">Clear</button>
+    </div>
+    <div class="quick-title"><span>Loops</span><span id="dtCount"></span></div>
+    <div class="dt-list" id="dtList"></div>
+  </section>
+  <!-- song list -->
+  <main class="list" id="list">
+    <div class="scroll-ind" id="scrollInd" aria-hidden="true"><i></i><b></b></div>
+    <div class="list-head" id="listHead">
+      <span id="listInfo"></span>
+      <!-- analysing: one line "Analysing… 12/61" with a light sweeping slowly from left to right across the text itself (collapses when done, replaced by "n songs") -->
+      <div class="scan" id="scan" role="progressbar" aria-valuemin="0" hidden>
+        <span class="scan-text"><span>Analyzing…</span> <span class="scan-num" id="scanNum"></span></span>
+      </div>
+    </div>
+    <div class="empty" id="empty">
+      <!-- the note is adapted from Feather's "music" icon (MIT, Copyright (c) 2013-2023 Cole Bemis; see THIRD_PARTY_NOTICES.md) -->
+      <svg class="empty-art" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.8V6.2l10.5-2.4v10.6"/><circle cx="6.6" cy="16.9" r="2.5"/><circle cx="17.1" cy="14.5" r="2.5"/></svg>
+      <h1>No Songs</h1>
+      <p id="lostFolder" hidden></p>
+      <button class="btn prominent" id="reopen" hidden></button>
+      <button class="btn prominent" id="pickFolder">Choose Folder</button>
+      <button class="btn" id="pickFiles">Open Songs</button>
+      <button class="btn" id="trySamples">Try Sample Songs</button>
+    </div>
+    <div class="no-match" id="noMatch" hidden>No matching songs</div>
+  </main>
+  <!-- two pieces of glass at the bottom, both floating over the list: the knobs (tempo / pitch / files), and below them the player (waveform progress bar + playback controls) -->
+  <!-- the knob row (above the playback controls): tempo knob, pitch knob, files; the knob centres show only the value (×1.00, +7st), not the name -->
+  <footer class="bottom glass">
+    <div class="ql-content">
+      <div id="speedKnob"></div>
+      <div id="pitchKnob"></div>
+      <!-- this is "Files" (expand / collapse the list).
+           a round button the same size and finish as the knob dials; when the list is expanded the icon becomes a downward arrow (track-list.js's setListMode swaps #listIcon) -->
+      <button class="menu-btn" id="listBtn" aria-label="Expand list" aria-pressed="false" title="Expand / collapse list (L)">
+        <span class="menu-glyph"><svg viewBox="0 0 24 24"><path id="listIcon" d="M3.5 8.4c0-1.3 1-2.4 2.3-2.4h3.3c.6 0 1.2.3 1.6.7l.9 1c.4.4 1 .7 1.6.7h5c1.3 0 2.3 1 2.3 2.3v5.6c0 1.3-1 2.3-2.3 2.3H5.8c-1.3 0-2.3-1-2.3-2.3z"/></svg></span>
+        <span class="sr-only" id="listLabel">Files</span>
+      </button>
+      <!-- the second settings button: only shown when the knobs stand at the side of the screen (foldables, html.side-dock), when the one at the player's bottom right hides. Tapping it = tapping that one -->
+      <button class="menu-btn side-only" id="sideMenu" aria-label="Settings" aria-expanded="false" aria-controls="quick">
+        <span class="menu-glyph">
+          <svg class="mg-gear" viewBox="0 0 24 24"><path d="M12 3.2v3.1M12 17.7v3.1M3.2 12h3.1M17.7 12h3.1M5.8 5.8l2.2 2.2M16 16l2.2 2.2M18.2 5.8L16 8M8 16l-2.2 2.2"/><path class="ring" d="M16.9 12a4.9 4.9 0 1 1-9.8 0 4.9 4.9 0 0 1 9.8 0z"/></svg>
+          <svg class="mg-down" viewBox="0 0 24 24"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg>
+        </span>
+      </button>
+      <!-- the mini version (the knob row shrinks to this strip while the detail view is open, and is this strip all the time on small phones): one number each for tempo and pitch + a thin slider, files on the right. Same gestures as the knobs: drag sideways, tap for the menu, double tap to reset -->
+      <div class="mini" id="mini">
+        <div class="mini-ctl" id="miniSpeed" role="slider" tabindex="0" aria-label="Speed">
+          <i class="mini-fill"></i>
+          <i class="mini-mid"></i>
+          <i class="mini-pos"></i>
+          <b class="mini-val"></b>
+        </div>
+        <div class="mini-ctl" id="miniPitch" role="slider" tabindex="0" aria-label="Pitch">
+          <i class="mini-fill"></i>
+          <i class="mini-mid"></i>
+          <i class="mini-pos"></i>
+          <b class="mini-val"></b>
+        </div>
+        <button class="mini-gear" id="miniFiles" aria-label="Expand list" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path id="miniListIcon" d=""/></svg>      <!-- the folder drawn on #listIcon below: track-list.js copies the path here at start-up -->
+          <span id="miniListLabel">Files</span>
+        </button>
+      </div>
+    </div>
+  </footer>
+  <!-- the player: one piece of glass (.deck is the base), the waveform progress bar on top (tap / hold for the loupe and drag), playback controls below -->
+  <div class="deck glass" id="deck" aria-hidden="true"><div class="ql-content"></div></div>
+  <div class="scrubber" id="scrubber"></div>
+  <!-- playback controls: previous / play / next, with the play mode and settings on either side. At the very bottom -->
+  <div class="bar" id="bar">
+    <button class="round" id="modeBtn" aria-label="Play Mode" title="Play mode (M)"><span class="ql-content"><svg viewBox="0 0 24 24"><path id="modeIcon" d=""/></svg><span class="rl" id="modeLabel"></span></span></button>
+    <div class="transport">
+      <div class="ql-content">
+        <div class="tp-group">
+          <button class="icon" id="prev" aria-label="Previous" title="Previous (Shift + ←)">
+            <svg viewBox="0 0 24 24"><path d="M11.4 6.4v11.2L3.6 12zM20.4 6.4v11.2L12.6 12z"/></svg>
+          </button>
+          <button class="icon play" id="play" aria-label="Play" title="Play / Pause (Space)">
+            <svg viewBox="0 0 24 24"><path id="playIcon" d="M7.5 4.8v14.4L19.2 12z"/></svg>
+          </button>
+          <button class="icon" id="next" aria-label="Next" title="Next (Shift + →)">
+            <svg viewBox="0 0 24 24"><path d="M12.6 6.4v11.2l7.8-5.6zM3.6 6.4v11.2l7.8-5.6z"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <!-- settings: a gear when closed, a downward arrow when open (tap again to close). Opens with a tap or a drag upwards -->
+    <button class="round" id="menuBtn" aria-label="Settings" aria-expanded="false" aria-controls="quick" title="Tap or drag up: settings, BPM sync, formant (,)"><span class="ql-content">
+      <svg class="mg-gear" viewBox="0 0 24 24"><path d="M12 3.2v3.1M12 17.7v3.1M3.2 12h3.1M17.7 12h3.1M5.8 5.8l2.2 2.2M16 16l2.2 2.2M18.2 5.8L16 8M8 16l-2.2 2.2"/><path class="ring" d="M16.9 12a4.9 4.9 0 1 1-9.8 0 4.9 4.9 0 0 1 9.8 0z"/></svg>
+      <svg class="mg-down" viewBox="0 0 24 24"><path d="M5.5 9l6.5 6.5L18.5 9"/></svg>
+      <span class="rl" id="menuLabel">Settings</span>
+    </span></button>
+  </div>
+  <!-- the gaps around the bottom controls (under the dock, at both sides, between the layers of controls): blocked so faded-out songs behind cannot be tapped -->
+  <div class="tap-guard" aria-hidden="true"></div>
+</div>
+
+<!-- the sort and filter menu: comes out below the "Sort" button -->
+<div class="menu glass" id="sortMenu" role="dialog" aria-label="Sort and filter" aria-hidden="true" inert>
+  <div class="ql-content">
+    <div class="quick-title">Sort</div>
+    <div id="sortOpts" role="radiogroup" aria-label="Sort"></div>
+    <label class="row">
+      <span>Descending</span>
+      <span class="switch"><input type="checkbox" id="sortDesc" aria-label="Descending"><span></span></span>
+    </label>
+    <div class="quick-title">Filter</div>
+    <div class="row">
+      <span>BPM</span>
+      <span class="range-inputs">
+        <input class="num" id="bpmMin" type="number" inputmode="decimal" min="30" max="300" placeholder="Min" aria-label="Minimum BPM">
+        <i>–</i>
+        <input class="num" id="bpmMax" type="number" inputmode="decimal" min="30" max="300" placeholder="Max" aria-label="Maximum BPM">
+      </span>
+    </div>
+    <label class="row" id="dirRow" hidden>
+      <span>Show Folders</span>
+      <span class="switch"><input type="checkbox" id="foldersOn" aria-label="Show Folders"><span></span></span>
+    </label>
+    <button class="row action" id="filterClear">Clear Search and Filters</button>
+  </div>
+</div>
+
+<!-- the menu from long-pressing a song in the list: fine-tune this song's BPM, export. Tapping "Adjust BPM" switches the menu to the adjustment page -->
+<div class="menu row-menu glass" id="rowMenu" role="dialog" aria-label="This song" aria-hidden="true" inert>
+  <div class="ql-content">
+    <div class="rm-title" id="rmTitle"></div>
+    <div class="rm-sub" id="rmSub" hidden>Beat grid shifted by half a beat (Off-Beat Correction)</div>
+    <div id="rmActions" class="rm-page">
+      <button class="row action" id="rmBpm"><span>Adjust BPM</span><span class="rm-side" id="rmBpmNow"></span></button>
+      <button class="row action" id="rmBeatBtn"><span>Adjust Beat</span><span class="rm-side" id="rmBeatNow"></span></button>
+      <button class="row action" id="rmExport">Export…</button>
+      <!-- separate stems: split this song into vocals / drums / bass… (a model must be installed first in "Models" in settings) -->
+      <button class="row action" id="rmStems"><span id="rmStemsLabel">Separate &amp; Export…</span><span class="rm-side" id="rmStemsNow"></span></button>
+      <button class="row action destructive" id="rmStemsDel" hidden>Delete Separated Stems</button>
+    </div>
+    <div id="rmTune" class="rm-page" hidden>
+      <div class="nav-bar rm-nav">
+        <button class="nav-back" data-rm-back aria-label="Back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+          <span>Back</span>
+        </button>
+        <span class="nav-title">Adjust BPM</span>
+      </div>
+      <div class="rm-bpm">
+        <button class="step" id="rmDown1" aria-label="BPM minus 1">−1</button>
+        <button class="step" id="rmDown" aria-label="BPM minus 0.1">−.1</button>
+        <input class="rm-input" id="rmValue" type="number" inputmode="decimal" min="30" max="300" step="0.01" aria-label="BPM of this song">
+        <button class="step" id="rmUp" aria-label="BPM plus 0.1">+.1</button>
+        <button class="step" id="rmUp1" aria-label="BPM plus 1">+1</button>
+      </div>
+      <div class="chips">
+        <button class="chip" id="rmHalf">÷ 2</button>
+        <button class="chip" id="rmDouble">× 2</button>
+        <button class="chip" id="rmRound">Round</button>
+      </div>
+      <div class="rm-tools">
+        <button class="btn rm-tap" id="rmTap">Tap Tempo</button>
+        <button class="chip" id="rmMetro" aria-pressed="false">Metronome</button>
+      </div>
+      <div class="rm-note" id="rmNote"></div>
+      <button class="row action" id="rmReset">Reset to Detected</button>
+    </div>
+    <!-- adjust beat: this song's own time signature, first beat, off-beat, metronome offset -->
+    <div id="rmBeat" class="rm-page" hidden>
+      <div class="nav-bar rm-nav">
+        <button class="nav-back" data-rm-back aria-label="Back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+          <span>Back</span>
+        </button>
+        <span class="nav-title">Adjust Beat</span>
+      </div>
+      <div class="rm-note" id="rmBeatNote"></div>
+      <!-- beats out of place / accents not on the first beat of the bar: while this song plays, tap this on the first beat -->
+      <button class="btn tap-first" id="metroFirst">Set Downbeat Here</button>
+      <div class="group">
+        <div class="row">
+          <span>Time Signature</span>
+          <span class="stepper-mini">
+            <button class="step" id="meterDown" aria-label="One fewer beat per bar"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+            <b id="meterValue" aria-live="polite">4/4</b>
+            <button class="step" id="meterUp" aria-label="One more beat per bar"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
+          </span>
+        </div>
+        <div class="row">
+          <span>Downbeat<small id="barInfo"></small></span>
+          <span class="stepper-mini">
+            <button class="step" id="barPrev" aria-label="Move the downbeat one beat earlier">
+              <svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+            </button>
+            <button class="step" id="barNext" aria-label="Move the downbeat one beat later">
+              <svg viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg>
+            </button>
+          </span>
+        </div>
+        <label class="row">
+          <span>Off-beat<small>Shift the beat grid by half a beat</small></span>
+          <span class="switch"><input type="checkbox" id="metroHalf" aria-label="Off-beat: shift the beat grid by half a beat"><span></span></span>
+        </label>
+        <div class="row pad"><div id="metroOffset"></div></div>
+      </div>
+      <div class="rm-tools"><button class="chip rm-wide" id="rmBeatMetro" aria-pressed="false">Metronome</button></div>
+      <button class="row action" id="metroReset">Reset to Detected Beat</button>
+    </div>
+  </div>
+</div>
+
+<!-- confirmation dialog: operations that "take a while once done", such as rebuilding the cache, ask first -->
+<div class="confirm" id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirmText" hidden>
+  <div class="confirm-card">
+    <p id="confirmText"></p>
+    <div class="confirm-btns">
+      <button class="btn" id="confirmNo">Cancel</button>
+      <button class="btn prominent" id="confirmYes">Continue</button>
+    </div>
+  </div>
+</div>
+
+<!-- the language pull-down menu (floating over the settings) -->
+<div class="menu lang-menu glass" id="langMenu" role="menu" aria-label="Language" aria-hidden="true" inert>
+  <div class="ql-content">
+    <button class="row opt" role="menuitemradio" data-v="auto">
+      <span>Auto (System)</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+    </button>
+    <button class="row opt" role="menuitemradio" data-v="zh">
+      <span data-i18n-skip>中文</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+    </button>
+    <button class="row opt" role="menuitemradio" data-v="en">
+      <span data-i18n-skip>English</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+    </button>
+  </div>
+</div>
+
+<!-- the small menu from holding the tempo / pitch knob: type a number directly, reset to default -->
+<div class="menu knob-menu glass" id="knobMenu" role="dialog" aria-label="Knob" aria-hidden="true" inert>
+  <div class="ql-content">
+    <div class="rm-title" id="kmTitle"></div>
+    <div class="km-row">
+      <button class="km-step" id="kmMinus" aria-label="Step Down">−</button>
+      <input class="rm-input" id="kmInput" type="number" inputmode="decimal" step="0.01" aria-label="Value">
+      <span class="km-unit" id="kmUnit"></span>
+      <button class="km-step" id="kmPlus" aria-label="Step Up">+</button>
+      <button class="btn prominent km-ok" id="kmOk">OK</button>
+    </div>
+    <button class="row action" id="kmReset">Reset</button>
+  </div>
+</div>
+
+<!-- The quick panel: tap the gear at the right of the playback row (or hold it and drag up) and it floats up above the toolbar as two separate pieces of glass:
+     on top the settings, in several pages: tapping the "Equalizer" or "Metronome" row slides the settings card to that page; "‹ Settings" at the top left goes back, as does swiping right from the left screen edge (following the finger);
+     below, what you adjust on the fly: BPM sync, formant -->
+<div class="quick" id="quick" aria-hidden="true" inert>
+  <div class="quick-card quick-settings glass" id="quickSettings" role="group" aria-label="Settings">
+    <div class="ql-content pages" id="pages" data-page="main">
+      <!-- page one: all settings. Like iOS Settings: several groups, each on a rounded card, with thin separators between the rows in a group -->
+      <div class="page main" id="pageMain">
+        <div class="quick-title">Playback &amp; Metronome</div>
+        <div class="group">
+          <!-- the tempo and pitch options gathered on one page -->
+          <div class="row split solo">
+            <button class="nav-main" data-go="pitch">
+              <span>Speed &amp; Pitch</span>
+              <span class="nav-val">
+                <span id="pitchName"></span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg>
+              </span>
+            </button>
+          </div>
+          <!-- metronome: a switch directly on the right; tap elsewhere on this row to go in and fine-tune -->
+          <div class="row split">
+            <button class="nav-main" data-go="metro">
+              <span>Metronome</span>
+              <span class="nav-val">
+                <span id="metroName"></span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg>
+              </span>
+            </button>
+            <span class="switch"><input type="checkbox" id="metro" aria-label="Metronome"><span></span></span>
+          </div>
+        </div>
+        <div class="quick-title">Sound Effects</div>
+        <div class="group">
+          <div class="row split">
+            <button class="nav-main" data-go="eq">
+              <span>Equalizer</span>
+              <span class="nav-val">
+                <span id="eqName"></span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg>
+              </span>
+            </button>
+            <span class="switch"><input type="checkbox" id="eqOn" aria-label="Equalizer"><span></span></span>
+          </div>
+          <div class="row split">
+            <button class="nav-main" data-go="comp">
+              <span>Compressor</span>
+              <span class="nav-val">
+                <span id="compName"></span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg>
+              </span>
+            </button>
+            <span class="switch"><input type="checkbox" id="compOn" aria-label="Compressor"><span></span></span>
+          </div>
+          <label class="row">
+            <span>Normalize Volume</span>
+            <span class="switch"><input type="checkbox" id="normalize" aria-label="Normalize Volume"><span></span></span>
+          </label>
+          <!-- balance: the current value right of the title (centre / 30% left / 30% right); tap it or hold the slider below to type a number -->
+          <div class="row pad stack">
+            <div class="cap-line"><span class="cap" id="balanceCap">Balance</span><button class="cap-val" id="balanceVal" aria-labelledby="balanceCap balanceVal"></button></div>
+            <div id="balance"></div>
+          </div>
+        </div>
+        <!-- stem separation: models are downloaded, switched and deleted in "Models" -->
+        <div class="quick-title">Stem Separation</div>
+        <div class="group">
+          <div class="row split solo">
+            <button class="nav-main" data-go="models">
+              <span>Models</span>
+              <span class="nav-val">
+                <span id="modelName"></span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg>
+              </span>
+            </button>
+          </div>
+        </div>
+        <!-- BPM detection: how many songs and how far measured, written at the right of the title row -->
+        <div class="quick-title"><span>BPM Detection</span><span id="libInfo">No songs added</span></div>
+        <div class="group">
+          <label class="row">
+            <span>Prefer BPM from File Tags</span>
+            <span class="switch"><input type="checkbox" id="tagBpm" aria-label="Prefer BPM from File Tags"><span></span></span>
+          </label>
+          <label class="row">
+            <span>Double-Time Correction<small>Songs detected at half speed (such as Drum &amp; Bass) are doubled automatically when the model is confident.</small></span>
+            <span class="switch"><input type="checkbox" id="octaveFix" aria-label="Double-Time Correction"><span></span></span>
+          </label>
+          <label class="row">
+            <span>Off-Beat Correction<small>For some syncopated songs the beat grid may be half a beat off. When enabled, this is detected and corrected.</small></span>
+            <span class="switch"><input type="checkbox" id="halfBeat" aria-label="Off-Beat Correction"><span></span></span>
+          </label>
+          <!-- destructive actions are set apart in red -->
+          <button class="row action destructive" id="clearCache">Clear Analysis Cache</button>
+        </div>
+        <div class="quick-title">Library</div>
+        <div class="group">
+          <button class="row action" id="pickFolder2">Change Folder</button>
+          <button class="row action" id="reopenFolder" hidden></button>
+          <button class="row action" id="pickSong">Open a Single Song to Process…</button>
+          <button class="row action" id="pickFiles2">Open Multiple Songs…</button>
+        </div>
+        <div class="quick-title">Display</div>
+        <div class="group">
+          <div class="row">
+            <span>Theme</span>
+            <span class="seg tight" id="themeSeg" role="radiogroup" aria-label="Theme">
+              <button role="radio" data-v="auto">Auto</button>
+              <button role="radio" data-v="light">Light</button>
+              <button role="radio" data-v="dark">Dark</button>
+            </span>
+          </div>
+          <div class="row">
+            <span>Waveform</span>
+            <span class="seg" id="waveStyle" role="radiogroup" aria-label="Waveform style">
+              <button role="radio" data-v="flow">Flow</button>
+              <button role="radio" data-v="scroll">Scroll</button>
+            </span>
+          </div>
+        </div>
+        <div class="quick-title">Miscellaneous</div>
+        <div class="group">
+          <!-- language: tap the right side for a small floating menu (like a system pull-down) that does not push the content below -->
+          <button class="row popup-head" id="langHead" aria-haspopup="menu" aria-expanded="false" aria-controls="langMenu">
+            <span>Language</span>
+            <span class="nav-val">
+              <span id="langName"></span>
+              <svg class="popup-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4"/></svg>
+            </span>
+          </button>
+          <!-- shortcuts (only shown on devices with keyboards): a page of its own, taking no space normally -->
+          <div class="row split solo kbd-only">
+            <button class="nav-main" data-go="keys">
+              <span>Keyboard Shortcuts</span>
+              <span class="nav-val"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg></span>
+            </button>
+          </div>
+          <label class="row">
+            <span>Haptic Feedback<small>A light tap when you press controls or drag values</small></span>
+            <span class="switch"><input type="checkbox" id="haptics" aria-label="Haptic Feedback"><span></span></span>
+          </label>
+          <label class="row debug-only"><span>Show Debug Info<small>Audio buffer, underruns… (for tracking down occasional clicks)</small></span><span class="switch"><input type="checkbox" id="debug" aria-label="Show Debug Info"><span></span></span></label>
+          <!-- for debugging: preview the waveform loading animation -->
+          <div class="row split solo debug-only"><button class="nav-main" id="waveDemo"><span>Preview Waveform Loading</span></button></div>
+          <!-- diagnostic log (app only): records of the web process being killed by the system, app crashes and the like; can be viewed, and saved to send to the developer -->
+          <div class="row split solo" id="logRow" hidden>
+            <button class="nav-main" data-go="log">
+              <span>Diagnostic Log</span>
+              <span class="nav-val"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg></span>
+            </button>
+          </div>
+          <!-- open-source software used and their licences (MIT and the others require shipping the copyright notice and full licence text with the software) -->
+          <div class="row split solo">
+            <button class="nav-main" data-go="licenses">
+              <span>Open Source Licenses</span>
+              <span class="nav-val"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg></span>
+            </button>
+          </div>
+        </div>
+        <!-- the version and when this build was made (app only: written into <meta name="app-version"> / <meta name="app-build"> by app/scripts/build-web.mjs when packaging). For checking "is this the new build" -->
+        <p class="build-info" id="buildInfo" hidden data-i18n-skip></p>
+      </div>
+      <!-- the shortcuts page -->
+      <div class="page sub" id="pageKeys" data-name="keys" inert>
+        <div class="nav-bar">
+          <button class="nav-back" data-go="main" aria-label="Back to settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+            <span>Settings</span>
+          </button>
+          <span class="nav-title">Keyboard Shortcuts</span>
+        </div>
+        <div class="page-body">
+          <div class="keys">
+            <span><kbd>Space</kbd>Play / Pause</span><span><kbd>←</kbd><kbd>→</kbd>Back / forward 5 s</span>
+            <span><kbd>⇧</kbd><kbd>←</kbd><kbd>→</kbd>Previous / next</span><span><kbd>S</kbd>Toggle BPM sync</span>
+            <span><kbd>↑</kbd><kbd>↓</kbd>Target BPM ±1</span><span><kbd>-</kbd><kbd>=</kbd>Speed ±0.01</span>
+            <span><kbd>[</kbd><kbd>]</kbd>Pitch ±1</span><span><kbd>0</kbd>Reset speed and pitch</span>
+            <span><kbd>M</kbd>Play Mode</span><span><kbd>L</kbd>Expand / collapse list</span>
+            <span><kbd>D</kbd>Show / hide details</span><span><kbd>Esc</kbd>Close the panel</span>
+            <span><kbd>,</kbd>Open / close settings</span><span>Media keys are supported</span>
+          </div>
+        </div>
+      </div>
+      <!-- the diagnostic log page -->
+      <div class="page sub" id="pageLog" data-name="log" inert>
+        <div class="nav-bar">
+          <button class="nav-back" data-go="main" aria-label="Back to settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+            <span>Settings</span>
+          </button>
+          <span class="nav-title">Diagnostic Log</span>
+        </div>
+        <div class="page-body">
+          <p class="page-note">Records when and why the app exited abnormally or its web process was terminated by the system, and what it was doing at the time. The log stays on this device and contains no song or file names; save it and send it to the developer when reporting a problem.</p>
+          <pre class="log-text" id="logText" data-i18n-skip tabindex="0"></pre>
+          <div class="group"><button class="row action" id="logSave">Save Log…</button><button class="row action destructive" id="logClear">Clear Log</button></div>
+        </div>
+      </div>
+      <!-- the open-source licences page: every third-party work in the player, then what only the apps add, each with its copyright lines and licence text (THIRD_PARTY_NOTICES.md has the same list for the repository).
+           The two long texts are files fetched when their section is opened (settings-panel.js); app/scripts/build-web.mjs ships them -->
+      <div class="page sub" id="pageLicenses" data-name="licenses" inert>
+        <div class="nav-bar">
+          <button class="nav-back" data-go="main" aria-label="Back to settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+            <span>Settings</span>
+          </button>
+          <span class="nav-title">Open Source Licenses</span>
+        </div>
+        <div class="page-body">
+          <div class="license">
+            <p>This app uses the following open source software:</p>
+            <p class="license-item" data-i18n-skip><b>quick-liquid</b><span>Copyright (c) 2026 Amarnath</span></p>
+            <p class="license-item" data-i18n-skip><b>ONNX Runtime</b><span>Copyright (c) Microsoft Corporation</span></p>
+            <p class="license-item" data-i18n-skip><b>libebur128</b><span>Copyright (c) 2011 Jan Kokemüller</span></p>
+            <p class="license-item" data-i18n-skip><b>Feather</b><span>Copyright (c) 2013-2023 Cole Bemis</span></p>
+            <p class="license-item" data-i18n-skip><b>glsl-playground</b><span>aaaa-zhen</span></p>
+            <div class="license-text" data-i18n-skip tabindex="0">
+              <p>MIT License</p>
+              <p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
+              <p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+              <p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+            </div>
+            <details class="license-file">
+              <summary>ONNX Runtime Third-Party Notices</summary>
+              <pre class="license-text" data-src="vendor/ort/ThirdPartyNotices.txt" data-i18n-skip tabindex="0"></pre>
+            </details>
+            <p class="license-item" data-i18n-skip><b>Lucide</b><span>Copyright (c) 2026 Lucide Icons and Contributors</span></p>
+            <div class="license-text" data-i18n-skip tabindex="0">
+              <p>ISC License</p>
+              <p>Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.</p>
+              <p>THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.</p>
+            </div>
+            <p class="license-item" data-i18n-skip><b>wasm-feature-detect</b><span>Copyright 2019 Google Inc. (Apache License 2.0, below)</span></p>
+            <details class="license-file">
+              <summary data-i18n-skip>Apache License 2.0</summary>
+              <pre class="license-text" data-src="licenses/Apache-2.0.txt" data-i18n-skip tabindex="0"></pre>
+            </details>
+            <p>The models were trained on:</p>
+            <p class="license-item" data-i18n-skip>
+              <b>GiantSteps Tempo</b>
+              <span>P. Knees et al., ISMIR 2015; labelled with "New crowdsourced annotations for the GiantSteps Tempo dataset" by Hendrik Schreiber and Meinard Müller (https://zenodo.org/records/3553625), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), used unchanged as training labels for the double-time models</span>
+            </p>
+            <p class="license-item" data-i18n-skip>
+              <b>GTZAN</b>
+              <span>G. Tzanetakis and P. Cook, 2002; tempo annotations published with S. Böck, M. E. P. Davies and P. Knees, "Multi-task Learning of Tempo and Beat: Learning One to Improve the Other" (ISMIR 2019), who name U. Marchand and G. Peeters, "Swing ratio estimation" (DAFx 2015), as their source; also used for the double-time models</span>
+            </p>
+            <p class="license-item" data-i18n-skip>
+              <b>MUSDB18-HQ</b>
+              <span>Z. Rafii et al., 2019; the separation model in the apps, SCNet-Tran, was trained on it. Provided for educational, non-commercial use</span>
+            </p>
+            <p>Songs that come with the player:</p>
+            <p class="license-item" data-i18n-skip>
+              <b>Happy Code</b>
+              <span>© Sig9h</span>
+            </p>
+            <p class="license-item" data-i18n-skip>
+              <b>Ichirin Final · お待たせさよなら（໒꒱） · ひカリモノあツメ（ノ）すゝめ知り鳥げー夢</b>
+              <span>© Kolaa (https://github.com/tatsu68) feat. 熊子. Included with the artists' permission; not covered by the licence of the code</span>
+            </p>
+            <p>The iOS and Android apps also include:</p>
+            <p class="license-item" data-i18n-skip>
+              <b>Capacitor</b>
+              <span>Copyright (c) 2017-present Drifty Co.</span>
+              <span>Copyright 2020-present Ionic</span>
+            </p>
+            <p class="license-item" data-i18n-skip>
+              <b>SCNet-Tran model (Music-Source-Separation-Training; SCNet)</b>
+              <span>Copyright (c) 2024 Roman Solovyev (ZFTurbo)</span>
+              <span>Copyright (c) 2024 starrytong</span>
+            </p>
+            <p class="license-item" data-i18n-skip><b>react-native-image-crop-picker (Capacitor FileUtils, Android)</b><span>Copyright (c) 2017 Ivan Pusic</span></p>
+            <div class="license-text" data-i18n-skip tabindex="0">
+              <p>MIT License</p>
+              <p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
+              <p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+              <p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+            </div>
+            <p class="license-item" data-i18n-skip>
+              <b>Apache Cordova</b>
+              <span>Copyright 2012 The Apache Software Foundation (iOS)</span>
+              <span>Copyright 2015-2020 The Apache Software Foundation (Android)</span>
+              <span>This product includes software developed at The Apache Software Foundation (http://www.apache.org/).</span>
+            </p>
+            <p class="license-item" data-i18n-skip><b>AndroidX (Android)</b><span>Copyright The Android Open Source Project</span></p>
+            <p class="license-item" data-i18n-skip>
+              <b>Kotlin, kotlinx.coroutines, JetBrains annotations (Android)</b>
+              <span>Copyright JetBrains s.r.o. and Kotlin Programming Language contributors</span>
+              <span>Copyright 2000-2021 JetBrains s.r.o.</span>
+              <span>kotlinx.coroutines library. Copyright 2016-2024 JetBrains s.r.o and contributors</span>
+            </p>
+            <p class="license-item" data-i18n-skip><b>JSpecify (Android)</b><span>Copyright 2018-2022 The JSpecify Authors</span></p>
+            <p class="license-item" data-i18n-skip><b>Guava ListenableFuture (Android)</b><span>Copyright (C) 2007 The Guava Authors</span></p>
+            <p class="license-item" data-i18n-skip>
+              <b>Capacitor (Android: WebViewLocalServer, UriMatcher)</b>
+              <span>Copyright 2015 Google Inc.</span>
+              <span>Copyright (C) 2006 The Android Open Source Project</span>
+            </p>
+            <p class="license-item" data-i18n-skip>
+              <b>FlatBuffers (inside AndroidX emoji2; Android)</b>
+              <span>Copyright 2014 Google Inc.</span>
+              <span>Copyright 2008 Google Inc. (Protocol Buffers; its BSD 3-Clause text is in the ONNX Runtime notices above)</span>
+            </p>
+            <p class="license-item" data-i18n-skip><span>Apache License 2.0: the text is above, under wasm-feature-detect.</span></p>
+            <p class="license-item" data-i18n-skip>
+              <b>Chromium (Capacitor AndroidProtocolHandler, AndroidX WebKit; Android)</b>
+              <span>Copyright 2012 The Chromium Authors</span>
+              <span>Copyright 2018-2025 The Chromium Authors</span>
+            </p>
+            <div class="license-text" data-i18n-skip tabindex="0">
+              <p>BSD 3-Clause License</p>
+              <p>Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:</p>
+              <p>* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.</p>
+              <p>* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.</p>
+              <p>* Neither the name of Google LLC nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.</p>
+              <p>THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- Models page: the models for stem separation are downloaded from "model sources" (a JSON URL); which are installed, which is in use, and how much space separated songs take -->
+      <div class="page sub" id="pageModels" data-name="models" inert>
+        <div class="nav-bar">
+          <button class="nav-back" data-go="main" aria-label="Back to settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+            <span>Settings</span>
+          </button>
+          <span class="nav-title">Models</span>
+        </div>
+        <div class="page-body">
+          <p class="page-note">Touch and hold a song in the list and choose Separate &amp; Export… to split it into vocals, drums, bass and more. Separation runs on this device; nothing is uploaded.</p>
+          <div class="group" id="mdJob" hidden><div class="row md-row">
+            <span class="md-main"><span id="mdJobName" data-i18n-skip></span><small id="mdJobPct"></small></span>
+            <button class="md-btn" id="mdJobStop">Cancel</button>
+          </div></div>
+          <div class="quick-title">Installed</div>
+          <div class="group" id="mdInstalled"></div>
+          <div class="quick-title"><span>Available</span><span id="mdAvailInfo"></span></div>
+          <div class="group" id="mdAvail"></div>
+          <div class="quick-title">Model Sources</div>
+          <div class="group" id="mdSources"></div>
+          <!-- without the network: choose a model source's JSON together with the .onnx files it lists (file names must match the last segment of the url in the JSON) -->
+          <div class="group"><button class="row action" id="mdImport">Import Models from Files…</button><input type="file" id="mdFile" multiple accept=".json,.onnx,application/json,application/octet-stream" hidden></div>
+          <div class="quick-title"><span>Separated Songs</span><span id="mdUsage"></span></div>
+          <div class="group"><button class="row action" id="mdBatch">Separate All Songs…</button></div>
+          <div class="group"><button class="row action destructive" id="mdClear">Delete All Separated Stems</button></div>
+        </div>
+      </div>
+      <!-- the tempo and pitch page -->
+      <div class="page sub" id="pagePitch" data-name="pitch" inert>
+        <div class="nav-bar">
+          <button class="nav-back" data-go="main" aria-label="Back to settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+            <span>Settings</span>
+          </button>
+          <span class="nav-title">Speed &amp; Pitch</span>
+        </div>
+        <div class="page-body">
+          <div class="group">
+            <label class="row">
+              <span>Speed Changes Pitch<small>Vinyl-style: pitch rises with speed</small></span>
+              <span class="switch"><input type="checkbox" id="vinyl" aria-label="Speed Changes Pitch"><span></span></span>
+            </label>
+            <label class="row">
+              <span>Half / Double-Time Matching<small>When syncing, songs far from the target are matched at half or double tempo</small></span>
+              <span class="switch"><input type="checkbox" id="fold" aria-label="Half / Double-Time Matching"><span></span></span>
+            </label>
+            <div class="row">
+              <span>Pitch Step</span>
+              <span class="seg tight" id="pitchStepSeg" role="radiogroup" aria-label="Semitones per pitch step">
+                <button role="radio" data-v="0.1">0.1</button>
+                <button role="radio" data-v="0.5">0.5</button>
+                <button role="radio" data-v="1">1</button>
+                <button role="radio" data-v="custom">Custom</button>
+              </span>
+            </div>
+            <div class="row" id="pitchStepRow" hidden>
+              <span>Semitones per Step</span>
+              <input class="num" id="pitchStepInput" type="number" inputmode="decimal" min="0.01" max="12" step="0.01" aria-label="Semitones per Step">
+            </div>
+            <div class="row">
+              <span>Pitch Range</span>
+              <span class="seg" id="pitchRangeSeg" role="radiogroup" aria-label="Pitch Range">
+                <button role="radio" data-v="12">±12</button>
+                <button role="radio" data-v="24">±24</button>
+              </span>
+            </div>
+            <!-- very slow speeds: normally the lowest tempo is ×0.15; when on, the knob goes down to ×0.05 (20× longer; the sound gets very smeared, so it is off by default) -->
+            <label class="row">
+              <span>Extra-Slow Speeds<small>Lets speed go down to ×0.05 (the lowest is ×0.15 when off).</small></span>
+              <span class="switch"><input type="checkbox" id="extraSlow" aria-label="Extra-Slow Speeds"><span></span></span>
+            </label>
+          </div>
+        </div>
+      </div>
+      <!-- the compressor page: three presets in simple mode; adjust it yourself in detailed mode (with a warning) -->
+      <div class="page sub" id="pageComp" data-name="comp" inert>
+        <div class="nav-bar">
+          <button class="nav-back" data-go="main" aria-label="Back to settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+            <span>Settings</span>
+          </button>
+          <span class="nav-title">Compressor</span>
+        </div>
+        <div class="page-body">
+          <div class="group"><label class="row">
+            <span>Compressor</span>
+            <span class="switch"><input type="checkbox" data-mirror="compOn" aria-label="Compressor"><span></span></span>
+          </label></div>
+          <div class="metro-info">Reduces louder passages for a more consistent level. A limiter follows the compressor, so the output will not clip.</div>
+          <div class="chips" id="compPresets" role="group" aria-label="Compression amount">
+            <button class="chip" data-v="light">Light</button>
+            <button class="chip" data-v="medium">Medium</button>
+            <button class="chip" data-v="heavy">Heavy</button>
+            <button class="chip" data-v="custom">Advanced…</button>
+          </div>
+          <div id="compDetail" hidden>
+            <!-- warning: like the explanation blocks in system settings, a neutral background, an orange warning icon on the left, a one-line title, and smaller explanatory text below -->
+            <div class="warn-note" role="note">
+              <svg class="wn-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path class="tri" d="M12 2.9c.8 0 1.5.4 1.9 1.1l7.7 13.4c.8 1.4-.2 3.2-1.9 3.2H4.3c-1.7 0-2.7-1.8-1.9-3.2L10.1 4c.4-.7 1.1-1.1 1.9-1.1z"/>
+                <path class="mark" d="M12 8.8v5.1M12 17.1v.1"/>
+              </svg>
+              <div class="wn-text">
+                <b>Advanced Mode</b>
+                <span>Improper settings may cause a sudden increase in volume. Lower your volume before adjusting; if in doubt, use the presets above.</span>
+              </div>
+            </div>
+            <div class="row pad"><div id="compThreshold"></div></div>
+            <div class="row pad"><div id="compRatio"></div></div>
+            <div class="row pad"><div id="compAttack"></div></div>
+            <div class="row pad"><div id="compRelease"></div></div>
+            <div class="row pad"><div id="compMakeup"></div></div>
+            <button class="row action" id="compReset">Reset</button>
+          </div>
+        </div>
+      </div>
+      <!-- the equalizer page -->
+      <div class="page sub" id="pageEq" data-name="eq" inert>
+        <div class="nav-bar">
+          <button class="nav-back" data-go="main" aria-label="Back to settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+            <span>Settings</span>
+          </button>
+          <span class="nav-title">Equalizer</span>
+        </div>
+        <div class="page-body eq-page">
+          <div class="group"><label class="row">
+            <span>Equalizer</span>
+            <span class="switch"><input type="checkbox" data-mirror="eqOn" aria-label="Equalizer"><span></span></span>
+          </label></div>
+          <!-- mode: simple = 5 bands; detailed = 10 bands (31 Hz – 16 kHz, one per octave). Each keeps its own settings -->
+          <div class="group"><div class="row">
+            <span>Mode</span>
+            <span class="seg" id="eqMode" role="radiogroup" aria-label="Equalizer Mode">
+              <button role="radio" data-v="simple">Simple</button>
+              <button role="radio" data-v="full">Detailed</button>
+            </span>
+          </div></div>
+          <div class="eq-bands" id="eqBands"></div>
+          <div class="eq-bands full" id="eqBandsFull" hidden></div>
+          <div class="chips" id="eqPresets" role="group" aria-label="Equalizer presets"></div>
+          <button class="row action" id="eqReset">Reset</button>
+        </div>
+      </div>
+      <!-- the metronome page -->
+      <div class="page sub" id="pageMetro" data-name="metro" inert>
+        <div class="nav-bar">
+          <button class="nav-back" data-go="main" aria-label="Back to settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+            <span>Settings</span>
+          </button>
+          <span class="nav-title">Metronome</span>
+        </div>
+        <div class="page-body">
+          <div class="group"><label class="row">
+            <span>Metronome</span>
+            <span class="switch"><input type="checkbox" data-mirror="metro" aria-label="Metronome"><span></span></span>
+          </label></div>
+          <div class="metro-info" id="metroInfo"></div>
+          <div class="solo-bar"><div id="metroVol"></div></div>
+          <!-- each song's own beats (time signature, first beat, off-beat, offset) are adjusted in the song's long-press menu in the list: this page only has what is the same for every song -->
+          <div class="metro-info metro-hint">Each song’s time signature, downbeat, off-beat and offset are set per song: long-press the song in the list and choose “Adjust Beat”.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="quick-card quick-sound glass" id="quickCard" role="group" aria-label="Sync and formant">
+    <div class="ql-content">
+      <!-- BPM sync: switch on the left, target BPM on the right -->
+      <div class="row sync" id="syncBox" title="Sync BPM (S toggles, ↑ / ↓ changes target)">
+        <label class="toggle"><input type="checkbox" id="sync" aria-label="Sync BPM"><span><svg viewBox="0 0 24 24"><path d="M4 9h12l-3-3M20 15H8l3 3"/></svg>Sync BPM</span></label>
+        <div class="stepper">
+          <button class="step" id="bpmDown" aria-label="BPM minus 1"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+          <input class="bpm-input" id="bpm" type="number" inputmode="decimal" min="60" max="200" step="1" value="128" aria-label="Target BPM">
+          <button class="step" id="bpmUp" aria-label="BPM plus 1"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
+        </div>
+      </div>
+      <!-- formant: a thick slider on the left (shift in semitones), a switch on the right -->
+      <div class="row pad with-switch">
+        <div id="formant"></div>
+        <span class="switch"><input type="checkbox" id="formantOn" aria-label="Preserve timbre (formant)"><span></span></span>
+      </div>
+      <!-- only for songs separated with a vocal stem: advanced = the formant applies only to the vocals (the accompaniment is untouched) -->
+      <div class="row pad fm-mode" id="formantModeRow" hidden>
+        <span>Formant Scope<small id="formantModeNote"></small></span>
+        <span class="seg" id="formantMode" role="radiogroup" aria-label="Formant Scope">
+          <button role="radio" data-v="basic">Basic</button>
+          <button role="radio" data-v="advanced">Advanced</button>
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- export: long-press a song in the list. Set its own tempo, pitch, formant and EQ, pick a section on the waveform, preview, then export (WAV) -->
+<!-- separate and export (long-press a song in the list): choose the model and stems → separate (stay in the foreground) → each stem's waveform and parameters → export. See stem-sheet.js -->
+<!-- separate all songs: choose the model and how much to keep, with a warning that it takes a lot of space -->
+<div class="sheet-back" id="batchBack" hidden></div>
+<div class="export glass stem-sheet" id="batchSheet" role="dialog" aria-label="Separate All Songs" aria-hidden="true" inert>
+  <div class="ql-content">
+    <div class="ex-head">
+      <button class="text-btn plain" id="baClose">Cancel</button>
+      <h2>Separate All Songs</h2>
+      <button class="text-btn" id="baGo">Start</button>
+    </div>
+    <div class="quick-title">Model</div>
+    <div class="group" id="baModels" role="radiogroup" aria-label="Model"></div>
+    <div class="quick-title">Keep</div>
+    <div class="group">
+      <div class="row st-row2">
+        <span class="seg" id="baStore" role="radiogroup" aria-label="Keep">
+          <button role="radio" data-v="compact">Compact</button>
+          <button role="radio" data-v="full">Full Quality</button>
+        </span>
+      </div>
+      <p class="page-note" id="baStoreNote"></p>
+    </div>
+    <p class="st-wait" id="baWarn"></p>
+  </div>
+</div>
+<div class="sheet-back" id="stemBack" hidden></div>
+<div class="export glass stem-sheet" id="stemSheet" role="dialog" aria-label="Separate &amp; Export" aria-hidden="true" inert data-stage="setup">
+  <div class="ql-content">
+    <div class="ex-head">
+      <button class="text-btn plain" id="stClose">Cancel</button>
+      <h2>Separate &amp; Export</h2>
+      <button class="text-btn" id="stGo">Separate</button>
+    </div>
+    <div class="ex-song">
+      <div class="thumb" id="stThumb"></div>
+      <div class="t-main"><div class="t-title" id="stTitle" data-i18n-skip></div><div class="t-artist" id="stInfo" data-i18n-skip></div></div>
+    </div>
+    <!-- step one: which model, which stems -->
+    <div class="st-stage" data-for="setup">
+      <div class="quick-title">Model</div>
+      <div class="group" id="stModels" role="radiogroup" aria-label="Model"></div>
+      <div class="quick-title">Stems to Extract</div>
+      <div class="chips st-chips" id="stStems" role="group" aria-label="Stems to Extract"></div>
+      <div class="ex-note" id="stSetupNote" role="status"></div>
+    </div>
+    <!-- step two: separating -->
+    <div class="st-stage" data-for="busy">
+      <!-- separation finished while the user is still playing the game below: leave the game, say so here, and show the result after "Next" is tapped -->
+      <div class="st-done" id="stDone" hidden><span>Task complete</span><button class="btn st-next" id="stNext">Next ›</button></div>
+      <p class="st-wait">Keep the app in the foreground while separating; the screen stays on. Playback has been paused.</p>
+      <div class="ex-progress" id="stProgress"><i></i></div>
+      <div class="ex-note" id="stBusyNote" role="status" data-i18n-skip></div>
+      <!-- "Trap the Note", played while waiting (mini-game.js): costs no performance unless tapped -->
+      <div id="stGame"></div>
+    </div>
+    <!-- step three: each stem's waveform; open a stem to adjust its volume and mute; below are the overall tempo, pitch and export mode -->
+    <div class="st-stage" data-for="result">
+      <div class="st-tracks" id="stTracks"></div>
+      <div class="quick-title">All Stems</div>
+      <div class="ex-params">
+        <div id="stSpeed"></div>
+        <div id="stPitch"></div>
+        <div class="st-fx">
+          <div id="stFormant"></div>
+          <label class="switch"><input type="checkbox" id="stFormantOn" checked aria-label="Formant"><span></span></label>
+        </div>
+      </div>
+      <div class="row st-row">
+        <span>Export As</span>
+        <span class="seg" id="stMode" role="radiogroup" aria-label="Export As">
+          <button role="radio" data-v="mix">One File</button>
+          <button role="radio" data-v="each">One per Stem</button>
+        </span>
+      </div>
+      <!-- always pinned to the bottom of the panel (content above scrolls without moving it): processing / export progress and hints, play button, progress bar, time -->
+      <div class="st-dock">
+        <div class="ex-progress" id="stExProgress" hidden><i></i></div>
+        <div class="ex-note" id="stNote" role="status"></div>
+        <div class="st-transport">
+          <button class="st-play" id="stPlay" aria-label="Play"></button>
+          <div class="st-seek" id="stSeek" role="slider" tabindex="0" aria-label="Preview position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+          <span class="st-time" id="stTime" data-i18n-skip>0:00 / 0:00</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="sheet-back" id="exportBack" hidden></div>
+<div class="export glass" id="exportSheet" role="dialog" aria-modal="true" aria-label="Export this song" aria-hidden="true" inert>
+  <div class="ql-content">
+    <div class="ex-head">
+      <button class="text-btn plain" id="exCancel">Cancel</button>
+      <h2>Export</h2>
+      <button class="text-btn" id="exGo">Export WAV</button>
+    </div>
+    <div class="ex-song">
+      <div class="thumb" id="exThumb"></div>
+      <div class="t-main"><div class="t-title" id="exTitle"></div><div class="t-artist" id="exInfo"></div></div>
+    </div>
+    <div class="ex-params">
+      <div id="exSpeed"></div>
+      <div id="exPitch"></div>
+      <div class="with-switch">
+        <div id="exFormant"></div>
+        <span class="switch"><input type="checkbox" id="exFormantOn" aria-label="Preserve timbre (formant)"><span></span></span>
+      </div>
+      <div class="ex-eq-head">
+        <span>Equalizer</span>
+        <button class="text-btn" id="exEqReset">Reset</button>
+        <span class="switch"><input type="checkbox" id="exEqOn" aria-label="Equalizer"><span></span></span>
+      </div>
+      <div class="eq-bands" id="exEqBands"></div>
+    </div>
+    <!-- waveform: tap / drag = where the preview plays; drag the handles at both ends = which section to export -->
+    <div class="ex-range" id="exRange" role="group" aria-label="Range to export"><canvas></canvas><i class="ex-handle" id="exA" role="slider" tabindex="0" aria-label="In" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></i><i class="ex-handle" id="exB" role="slider" tabindex="0" aria-label="Out" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></i><i class="ex-cursor" id="exCursor"></i></div>
+    <div class="ex-times"><span id="exFrom">0:00</span><span id="exLen"></span><span id="exTo">0:00</span></div>
+    <div class="ex-foot">
+      <button class="btn" id="exPreview">Preview</button>
+      <button class="text-btn" id="exReset">Reset All</button>
+      <div class="ex-note" id="exNote" role="status"></div>
+    </div>
+  </div>
+</div>
+
+<!-- a notice dropping from the Dynamic Island (top of the screen): tells you which play mode is now active when it changes -->
+<!-- for screen readers: invisible. srLive says "Now playing: …" and the like; rowHint is the hint for each row of the list (long press for a menu) -->
+<div class="sr-only" id="srLive" aria-live="polite"></div>
+<span class="sr-only" id="rowHint">Touch and hold to adjust BPM or export</span>
+<div class="island" id="island" role="status" aria-live="polite">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path id="islandIcon" d=""/></svg>
+  <span id="islandText"></span>
+</div>
+
+<div class="drop" id="drop" hidden><div class="glass">Drop to load these songs</div></div>
+
+<input type="file" id="folderInput" webkitdirectory multiple hidden>
+<input type="file" id="fileInput" accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.aac,.aif,.aiff" multiple hidden>
+<input type="file" id="songInput" accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.aac,.aif,.aiff" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

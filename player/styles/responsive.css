@@ -1,0 +1,254 @@
+/* ---------------------------------------------------------------- the empty screen
+   no songs chosen yet (single-column layout): the player keeps its full height (an empty waveform bar, the spectrum where it will play),
+   and "Choose Folder" is centred in the space above it */
+@media not ((min-width: 960px) or ((min-width: 640px) and (min-aspect-ratio: 4/5))) {
+  .no-songs .list {
+    display: grid;
+    place-items: center;
+    padding-bottom: var(--under);
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+/* short phones: the spectrum (only a line until a song plays) gives up its height, so the buttons stay clear of the player */
+@media (orientation: portrait) and (max-height: 760px) and (max-width: 639px) {
+  .no-songs .spectrum { height: 7vh; min-height: 40px; }
+}
+/* the shortest phones (4-inch): not even that leaves room, so the empty waveform bar goes too and the player gets shorter */
+@media (orientation: portrait) and (max-height: 600px) and (max-width: 639px) {
+  .no-songs .scrubber { display: none; }
+  .no-songs .app {
+    --deck-h: calc(var(--deck-pb) * 2 + var(--bar-h));
+    --knobs-b: calc(var(--bar-b) + var(--deck-h) + var(--stack-gap));
+    --under: calc(var(--knobs-b) + var(--toolbar-h));
+  }
+}
+
+/* ---------------------------------------------------------------- mouse devices */
+@media (hover: hover) and (pointer: fine) {
+  /* Hover effects only apply while "the mouse really is on the page": when switching to another program or taking a screenshot (⌘⇧4 takes over the mouse) the browser does not know the mouse left,
+     and the last row hovered stays lit. When the window loses focus they collapse first (html.away) and come back as soon as the mouse moves in the page (see shell.js) */
+  :root:not(.away) .track:hover { background: var(--fill3); }
+  :root:not(.away) .track.current:hover { background: var(--content-card); }
+  :root:not(.away) .icon:hover, :root:not(.away) .step:hover { background: var(--fill3); }
+  :root:not(.away) .round:hover, :root:not(.away) .chip:hover { filter: brightness(1.08); }
+  :root:not(.away) .text-btn:hover, :root:not(.away) .row.action:hover { opacity: .75; }
+  :root:not(.away) .menu-btn:hover .menu-glyph, :root:not(.away) .knob-dial:hover .knob-face {
+    filter: brightness(1.12);
+  }
+  :root:not(.away) .btn:hover { filter: brightness(1.06); }
+  .list::-webkit-scrollbar { width: 12px; }
+  .list::-webkit-scrollbar-thumb {
+    background: var(--fill);
+    border-radius: 6px;
+    border: 4px solid transparent;
+    background-clip: padding-box;
+  }
+}
+
+/* ---------------------------------------------------------------- narrow phones: smaller playback buttons, and a tighter BPM sync row in the quick panel */
+@media (max-width: 430px) {
+  .transport > .ql-content { padding: 0 2px; }
+  .icon { width: 40px; height: 40px; }
+  .icon.play { width: 48px; height: 48px; }
+  .step { width: 38px; height: 44px; }
+  .bpm-input { width: 44px; }
+}
+@media (max-width: 360px) {
+  :root { --knob: 60px; --toolbar-h: 82px; --pad: 10px; }
+  .icon { width: 38px; }
+  .icon.play { width: 44px; }
+  .toggle svg { display: none; }
+  .toggle span { padding: 0 10px; }
+  .step { width: 32px; }
+  .bpm-input { width: 38px; }
+}
+/* short portrait screens (small phones): the spectrum makes room for the list */
+@media (orientation: portrait) and (max-height: 680px) {
+  :root { --knob: 60px; --toolbar-h: 82px; --scrub-h: 42px; }
+  .spectrum { height: 13vh; min-height: 72px; }
+  .wave > .ql-content { padding: 7px 20px; }
+  .bpm-badge b { font-size: 30px; }
+  .top { min-height: 60px; }
+  .cover { width: 44px; height: 44px; border-radius: 16px; }
+}
+
+/* ---------------------------------------------------------------- tablet portrait: one column, larger controls
+   Nearly square screens (unfolded foldables, wide iPad split-screen windows) do not count: in one column the list would be covered by the three layers of controls below down to two rows, so they use the two columns below.
+   Portrait screens wider than 960 (a 13" iPad upright) do not count either and also use two columns; without an upper limit here both rule sets would apply,
+   and the player would carry this section's "centring" offset off the left of the screen */
+@media (min-width: 640px) and (max-width: 959.98px) and (orientation: portrait) and (max-aspect-ratio: 799/1000) {
+  :root { --knob: 76px; --toolbar-h: 104px; --pad: 20px; --gap: 14px; --scrub-h: 56px; --bar-h: 58px; --dock-r: 44px; }
+  .app { max-width: 820px; }
+  .top { --glass-r: 28px; min-height: 84px; }
+  .top > .ql-content { padding: 10px 20px 10px 10px; }
+  .cover { width: 64px; height: 64px; border-radius: 18px; }
+  .spectrum { height: 30vh; max-height: 420px; }
+  /* the three bottom layers (progress bar, playback controls, dock) are equally wide and all centred, not one wide and one narrow */
+  .deck { left: 50%; right: auto; width: min(560px, calc(100% - 40px)); transform: translateX(-50%); }
+  .scrubber {
+    left: 50%;
+    right: auto;
+    width: calc(min(560px, 100% - 40px) - 2 * var(--corner-gap));
+    transform: translateX(-50%);
+  }
+  .bar {
+    left: 50%;
+    right: auto;
+    width: calc(min(560px, 100% - 40px) - 2 * var(--corner-gap));
+    transform: translateX(-50%);
+  }
+  .wave > .ql-content { padding: 11px 26px; }
+  .track { min-height: 76px; }
+  .thumb { width: 58px; height: 58px; border-radius: 13px; }
+  .track::after { left: 84px; }
+  .bottom { left: 50%; right: auto; width: min(560px, calc(100% - 40px)); transform: translateX(-50%); }
+  .bottom > .ql-content { justify-content: space-around; padding: 0 28px; }
+  .list-tools { left: 50%; right: auto; width: min(720px, calc(100% - 40px)); transform: translateX(-50%); }
+  .list { padding-left: max(4px, calc((100% - 760px) / 2)); padding-right: max(4px, calc((100% - 760px) / 2)); }  /* list rows should not stretch too wide */
+  .export { max-width: 600px; }
+}
+
+/* ---------------------------------------------------------------- wide screens: now playing + controls on the left, the list on the right
+   landscape, or portrait screens wide enough and nearly square (aspect ratio at least 4:5) */
+@media (min-width: 960px), (min-width: 640px) and (min-aspect-ratio: 4/5) {
+  :root { --pad: 16px; --gap: 12px; }
+  .app {
+    max-width: 1440px;
+    display: grid;
+    grid-template-columns: minmax(296px, 5fr) minmax(272px, 6fr);
+    column-gap: 16px;
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas: "top tools" "spectrum list" "bottom list" "scrub list" "bar list";
+    /* how much to leave at the bottom: the same as the player's distance from the screen bottom in one column (--bar-b, at least 16), and no less than the side margins */
+    padding-bottom: max(var(--pad), var(--bar-b));
+  }
+  .head, .head-in { display: contents; }  /* the shell takes no part in layout: its contents go straight into the grid */
+  .detail { grid-area: spectrum; padding-bottom: 8px; min-height: 0; }
+  .detail-mode .tools-wrap { display: contents; }
+  .detail-mode .list { display: block; }  /* wide screens: the list stays on the right; only the flowing wave on the left is replaced */
+  .dt-wave { margin: 0; height: auto; flex: 1 1 120px; max-height: 240px; }
+  .dt-list { padding-bottom: 0; -webkit-mask-image: none; mask-image: none; }
+  .top { grid-area: top; }
+  .spectrum { grid-area: spectrum; height: auto; max-height: none; min-height: 0; --bleed-r: 0px; }  /* wide screens: the left reaches the screen edge, the right the edge of this column */
+  .bar {
+    grid-area: bar;
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    margin: 0 var(--corner-gap) var(--deck-pb);
+  }
+  .deck {
+    grid-row: scrub-start / bar-end;
+    grid-column: scrub;
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    height: auto;
+    z-index: 0;
+  }
+  /* on wide screens the list fills a whole column anyway: search and sort are always above it, and "expand the list" is not needed */
+  .list-tools {
+    transition: none;  /* the single-column "slide down / collapse up" transition is not needed here; left in place, its visibility would change 0.34 s late (the search bar slow to return after the settings panel closes) */
+    grid-area: tools;
+    align-self: center;
+    position: relative;
+    left: auto;
+    right: auto;
+    top: auto;
+    visibility: visible;
+  }
+  #listBtn, #miniFiles, .tap-guard { display: none; }  /* the list is always on the right on wide screens: "Files" is not needed */
+  .scrubber {
+    --scrub-h: 56px;
+    grid-area: scrub;
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    transform: none;
+    width: auto;
+    height: var(--scrub-h);
+    margin: var(--deck-pt) var(--corner-gap) 0;
+  }
+  .wave > .ql-content { padding: 11px 26px; }
+  .bottom {
+    grid-area: bottom;
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    transform: none;
+    width: auto;
+  }
+  /* the list is a content card (not blurred): glass is only for controls */
+  .list {
+    grid-area: list;
+    margin: 0;
+    padding: 6px 6px 12px;
+    border-radius: 32px;
+    background: var(--list-card);
+    box-shadow: inset 0 0 0 .5px var(--glass-rim);
+    scroll-padding-bottom: 12px;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .list-head { padding-left: 16px; }
+  .list { --ind-t: 22px; --ind-b: 10px; }  /* the card's corner radius is 32px: the scroll bar keeps clear at both ends */
+  .scroll-ind > i { right: 4px; }
+  .no-songs .list { display: grid; place-items: center; }
+  .track.pressing { transform: scale(1.02); }  /* rows are very wide, so they swell less */
+}
+@media (min-width: 1200px) and (min-height: 760px) {
+  :root { --knob: 72px; --toolbar-h: 100px; --pad: 20px; }
+  .top { --glass-r: 30px; min-height: 88px; }
+  .top > .ql-content { padding: 10px 22px 10px 10px; }
+  .cover { width: 68px; height: 68px; border-radius: 20px; }
+  .title { font-size: calc(20px * var(--ts, 1)); letter-spacing: -0.45px; }
+  .bpm-badge b { font-size: 52px; }
+}
+/* short landscape screens (phones turned sideways): squeeze the height */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root { --gap: 8px; --pad: 10px; --bar-h: 48px; --knob: 54px; --toolbar-h: 66px; --dock-r: 33px; }
+  .app { padding-top: calc(var(--top-in) - 2px); }
+  .top { --glass-r: 18px; min-height: 52px; }
+  .top > .ql-content { padding: 4px 12px 4px 4px; }
+  .cover { width: 42px; height: 42px; border-radius: 14px; }
+  .title { font-size: calc(15px * var(--ts, 1)); }
+  .artist { font-size: calc(13px * var(--ts, 1)); }
+  .bpm-badge b { font-size: 26px; }
+  .bpm-badge div { font-size: calc(12px * var(--ts, 1)); }
+  .bar .round { height: 44px; }  /* its width follows the capsule's content (layout.css) */
+  .scrubber { --scrub-h: 40px; height: var(--scrub-h); }
+  .wave > .ql-content { padding: 6px 18px; }
+  .wave-loupe { width: clamp(110px, 32%, 160px); }
+  .icon { width: 40px; height: 40px; }
+  .icon.play { width: 44px; height: 44px; }
+  .icon.play svg { width: 26px; height: 26px; }
+  .stepper { height: 40px; }
+  .step { width: 40px; height: 40px; }
+  .track { min-height: 56px; }
+  .thumb { width: 40px; height: 40px; border-radius: 10px; }
+  .track::after { left: 66px; }
+}
+/* Very short screens (phones sideways, 320–430 high): the time, waveform, four buttons, the row of small buttons and the loop point list stacked are taller than the space left for the detail view.
+   Untreated, the waveform is squeezed to 0 height and the row of small buttons and the list end up under the controls below, out of reach.
+   Placed at the end of this file to override the wide-screen rules above (.dt-wave's flex). Here: the waveform keeps 64 of height and the whole page scrolls (the list does not scroll on its own) */
+@media (max-height: 520px) {
+  /* the lower edge fades out, so a row cut off there reads as "more below" rather than broken; the padding lets the last row scroll clear of the fade */
+  .detail {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    padding-bottom: 20px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+  }
+  .detail::-webkit-scrollbar { display: none; }
+  .dt-wave { flex: none; height: 64px; max-height: none; margin: 0; }
+  .dt-btn { height: 48px; }
+  .dt-list { flex: none; min-height: auto; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+}

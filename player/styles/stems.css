@@ -1,0 +1,381 @@
+/* ---- Models page (a page in settings) and stem separation */
+.page-note {
+  margin: 0;
+  padding: 2px 16px 8px;
+  font-size: calc(13px * var(--ts, 1));
+  line-height: 1.4;
+  letter-spacing: -0.08px;
+  color: var(--label2);
+}
+.md-row { gap: 10px; align-items: center; }
+.md-main { flex: 1; min-width: 0; }
+.md-main > span:first-child { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-main small { white-space: normal; overflow-wrap: anywhere; }
+.md-btn {
+  flex: none;
+  min-width: 60px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--tint);
+  box-shadow: var(--btn-rim);
+  font: 600 calc(15px * var(--ts, 1)) / 1 var(--font);
+  letter-spacing: -0.2px;
+  transition: transform var(--spring-t) var(--spring), background .2s;
+}
+.md-btn:active { transform: scale(.94); }
+.md-btn[disabled] { color: var(--label3); }
+.md-btn.plain { background: none; box-shadow: none; min-width: 0; padding: 0 6px; }
+.md-check { flex: none; width: 22px; height: 22px; color: var(--tint); visibility: hidden; }
+.md-row[aria-checked="true"] .md-check { visibility: visible; }
+.md-check path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.md-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.md-empty { padding: 12px 16px; color: var(--label2); font-size: calc(15px * var(--ts, 1)); }
+.md-add { gap: 8px; }
+.md-add input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill3);
+  color: var(--label);
+  padding: 0 10px;
+  font: inherit;
+  font-size: calc(15px * var(--ts, 1));
+}
+
+/* ---- Separate and Export (stem-sheet.js): of the three stages only the current one is shown */
+.stem-sheet .st-stage { display: none; }
+.stem-sheet[data-stage="setup"] .st-stage[data-for="setup"],
+.stem-sheet[data-stage="busy"] .st-stage[data-for="busy"],
+.stem-sheet[data-stage="result"] .st-stage[data-for="result"] {
+  display: block;
+}
+.stem-sheet .quick-title { padding-left: 4px; }
+.stem-sheet .group { margin-left: 0; margin-right: 0; }
+.st-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 8px; }
+.st-wait { margin: 4px 2px 14px; font-size: calc(15px * var(--ts, 1)); line-height: 1.4; color: var(--label2); }
+.st-tracks { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+.st-track { border-radius: 16px; background: var(--fill3); overflow: hidden; }
+.st-track .st-head { display: flex; align-items: center; gap: 6px; padding-right: 10px; }
+.st-track .st-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  padding: 6px 4px 6px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+/* S = solo, M = mute (the two letters common on mixing desks). Pressed: mute is filled with the label colour, solo (.stem-solo) with the tint */
+.st-flag {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--fill2);
+  color: var(--label2);
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color .15s, color .15s;
+}
+.st-flag[aria-pressed="true"] { background: var(--label); color: var(--bg-elev); }
+.st-flag.stem-solo[aria-pressed="true"] { background: var(--tint); color: var(--on-tint); }
+/* EQ / compressor presets: name above, a row of options filling the line (five English words do not fit side by side in half a line) */
+.st-track .st-more .st-pick {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-height: 0;
+  padding: 4px 2px 0;
+}
+/* the formant row: slider + switch on the right */
+.st-fx { display: flex; align-items: center; gap: 10px; }
+.st-fx > .bar-slider { flex: 1; min-width: 0; }
+.st-fx > .switch { flex: none; }
+/* dragging a slider in the panel does not scroll the page (sliders allow vertical scrolling by default: a slightly diagonal finger would move the whole page). To scroll, press outside the sliders */
+.stem-sheet .bar-slider, .stem-sheet .seg { touch-action: none; }
+/* tick marks on the tempo bar (speedTicks in stem-sheet.js) */
+.bar-slider > .bs-tick {
+  position: absolute;
+  bottom: 5px;
+  width: 1.5px;
+  height: 7px;
+  margin-left: -.75px;
+  border-radius: 1px;
+  background: var(--label3);
+  pointer-events: none;
+}
+.st-pick > span:first-child { font-size: calc(13px * var(--ts, 1)); color: var(--label2); padding-left: 4px; }
+.st-pick .seg { display: flex; }
+.st-pick .seg button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 4px;
+  font-size: calc(13px * var(--ts, 1));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* preview: play button, progress bar, time */
+.st-transport { display: flex; align-items: center; gap: 12px; padding: 0 2px; }
+/* the playback strip sticks to the bottom of the panel: content scrolls up, it stays. Its background is solid (what scrolls underneath does not show through), reaching the panel's sides and bottom */
+.st-dock {
+  position: sticky;
+  bottom: calc(-1 * max(16px, var(--safe-b)));
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px -16px calc(-1 * max(16px, var(--safe-b)));
+  padding: 10px 16px max(14px, var(--safe-b));
+  background: var(--bg-elev);
+  box-shadow: 0 -.5px 0 var(--sep);
+  border-radius: 0 0 var(--sheet-rb) var(--sheet-rb);  /* the panel's bottom corners (--sheet-rb in export.css) */
+}
+.st-dock .ex-note { min-height: 0; }
+.st-dock .ex-note:empty { display: none; }
+/* this stem is being processed: the waveform "breathes", fading in and out, meaning the same as the loading waveform on the main screen (only opacity changes, done by the compositor, no main-thread cost) */
+.st-track.rendering canvas { animation: st-breathe 1.1s ease-in-out infinite; }
+@keyframes st-breathe {
+  0%, 100% { opacity: .28; }
+  50% { opacity: .9; }
+}
+/* Reduce Motion: no breathing, a steady dimmed waveform instead */
+@media (prefers-reduced-motion: reduce) {
+  .st-track.rendering canvas { opacity: .45; }
+}
+.st-play {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--on-tint);
+  display: grid;
+  place-items: center;
+}
+.st-play svg { width: 24px; height: 24px; }
+.st-play:active { opacity: .7; }
+.st-seek { position: relative; flex: 1; height: 44px; touch-action: none; cursor: pointer; }
+.st-seek::before, .st-seek > i {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+}
+.st-seek::before { right: 0; background: var(--fill3); }
+.st-seek > i { width: 0; background: var(--tint); }
+.st-time {
+  flex: none;
+  min-width: 5.6em;
+  text-align: right;
+  font-size: calc(13px * var(--ts, 1));
+  font-variant-numeric: tabular-nums;
+  color: var(--label2);
+}
+.stem-sheet.busy .st-transport { opacity: .5; pointer-events: none; }
+/* the button at the top right is hidden during separation: its place is kept so the title stays centred */
+.stem-sheet .ex-head > #stGo[hidden] { display: block !important; visibility: hidden; }
+/* separation finished while the user is still playing the game: a bar at the top "Task completed · Next" */
+.st-done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 6px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 18px;
+  background: var(--fill3);
+  font-size: calc(16px * var(--ts, 1));
+  font-weight: 600;
+  animation: st-done-in .35s cubic-bezier(.3, 1.3, .5, 1);
+}
+.st-done .st-next { width: auto; min-width: 0; height: 38px; margin: 0; padding: 0 16px; border-radius: 999px; }
+@keyframes st-done-in {
+  0% { opacity: 0; transform: translateY(-6px) scale(.97); }
+  100% { opacity: 1; transform: none; }
+}
+.stem-sheet.held .st-wait, .stem-sheet.held #stProgress, .stem-sheet.held #stBusyNote { display: none; }
+/* Trap the Note (mini-game.js): the blue note tries to escape to the edge; tap empty cells to place black blocks (white in the dark appearance) and trap it */
+.mg { margin-top: 18px; }
+/* the header has a fixed height of 44 (the "Play Again" button's height): the row is the same height whether the button shows or not, so the panel is never pushed taller */
+.mg-head { display: flex; align-items: center; gap: 10px; height: 44px; margin-top: -4px; padding: 0 2px; }
+.mg-title { font-size: calc(15px * var(--ts, 1)); font-weight: 600; }
+.mg-info {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(13px * var(--ts, 1));
+  color: var(--label2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mg-tally { font-size: calc(13px * var(--ts, 1)); font-variant-numeric: tabular-nums; color: var(--label2); }
+.mg-fit { position: relative; margin: 4px 0; }
+.mg-board { position: absolute; left: 50%; top: 0; translate: -50% 0; transform-origin: 50% 0; }
+.mg-cell {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--fill3);
+  transition: background-color .18s ease, transform .12s ease;
+}
+.mg-cell:not(:disabled):active { transform: scale(.86); }
+.mg-cell.wall { background: var(--label); }
+.mg-cell:disabled { opacity: 1; }  /* blocks are disabled buttons: they keep their solid colour rather than fading like other disabled buttons */
+/* won: all blocks turn green; a burst of confetti from the note (each piece flies out, then falls, spinning and fading) */
+.mg-board.won .mg-cell.wall { background: var(--green); transition: background-color .35s ease; }
+.mg-confetti {
+  position: absolute;
+  width: 7px;
+  height: 10px;
+  margin: -5px 0 0 -3.5px;
+  border-radius: 2px;
+  pointer-events: none;
+  opacity: 0;
+  animation: mg-confetti 1.25s cubic-bezier(.15, .7, .3, 1) forwards;
+}
+@keyframes mg-confetti {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(.6); }
+  55% { opacity: 1; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 70px)) rotate(calc(var(--rot) * 1.6)) scale(.9); }
+}
+.mg-cell.pop { animation: mg-pop .26s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes mg-pop {
+  0% { transform: scale(.4); }
+  100% { transform: scale(1); }
+}
+/* The note: blue. A step = swell, glide flat to the next cell, shrink back (_place in mini-game.js: a scale animation + the translate transition here;
+   during .moving the transition starts 110ms late, waiting for the swell). No bounce, no overshoot. Turns green on a win */
+.mg-note {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--on-tint);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+  transition: translate .22s ease-in-out, opacity .3s ease, background-color .35s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .18);
+  z-index: 1;
+}
+.mg-note.moving { transition-delay: .11s, 0s, 0s; }
+.mg-note.caught { background: var(--green); animation: mg-caught .5s ease-in-out; }
+@keyframes mg-caught {
+  0%, 100% { rotate: 0deg; }
+  20% { rotate: -16deg; }
+  40% { rotate: 14deg; }
+  60% { rotate: -10deg; }
+  80% { rotate: 6deg; }
+}
+.mg-note.away {
+  opacity: 0;
+  scale: 1.6;
+  transition: translate .22s ease-in-out .11s, opacity .35s ease, scale .35s ease;
+}
+.st-track .st-name { flex: none; width: 4.2em; font-size: calc(15px * var(--ts, 1)); font-weight: 600; }
+.st-track .st-wave { position: relative; flex: 1; min-width: 0; height: 40px; }
+.st-track canvas { display: block; width: 100%; height: 100%; }
+/* where the preview is: a vertical line on the waveform. Its position updates every 0.25 s, with a transition smoothing it into an even glide */
+.st-ph {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: 0;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--label);
+  pointer-events: none;
+  transition: left .25s linear;
+}
+.st-track.muted canvas, .st-track.muted .st-name { opacity: .35; }
+.st-track .st-more { display: none; flex-direction: column; gap: 8px; padding: 0 12px 12px; }
+.st-track.open .st-more { display: flex; }
+.st-track .st-more .row { min-height: 40px; padding: 0 2px; }
+.st-row { padding: 8px 2px 0; }
+.stem-sheet.busy .st-tracks, .stem-sheet.busy .ex-params, .stem-sheet.busy .st-row {
+  opacity: .5;
+  pointer-events: none;
+}
+/* separated songs in the list: a small mark after the artist line */
+.t-stems {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--fill2);
+  color: var(--label2);
+  font-size: calc(11px * var(--ts, 1));
+  font-weight: 600;
+  line-height: 16px;
+  vertical-align: 1px;
+}
+.st-track .st-more > .bar-slider { flex: none; }
+
+/* ---- batch separation: the top bar and the dialog before starting */
+.batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 40px;
+  margin: 0 8px;
+  padding: 4px 6px 4px 14px;
+  border-radius: 20px;
+  background: var(--fill3);
+  box-shadow: var(--btn-rim);
+}
+.bb-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(13px * var(--ts, 1));
+  letter-spacing: -0.08px;
+  color: var(--label2);
+  font-variant-numeric: tabular-nums;
+}
+.batch-bar .md-btn { height: 30px; min-width: 0; padding: 0 12px; font-size: calc(13px * var(--ts, 1)); }
+.st-row2 { justify-content: center; padding: 10px 12px 6px; }
+.st-row2 .seg { flex: 1; }
+.st-row2 .seg button { flex: 1; }
+.batch-bar .bb-mode { display: inline-flex; align-items: center; gap: 4px; color: var(--tint); }
+#batchSheet .page-note { padding: 4px 16px 10px; }
+#batchSheet .st-wait { margin-top: 12px; }
+.fm-mode { gap: 12px; }
+.fm-mode > span:first-child { flex: 1; min-width: 0; }
+.fm-mode.off .seg { opacity: .4; }

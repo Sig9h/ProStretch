@@ -1,0 +1,402 @@
+/* ---------------------------------------------------------------- overall layout: phone portrait (one column) */
+.app {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  height: 100%;
+  height: 100dvh;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--top-in) calc(var(--safe-r) + var(--pad)) 0 calc(var(--safe-l) + var(--pad));
+}
+
+/* The shell around the top part (now playing + wave): in the full-screen list its height shrinks to 0 and the content is clipped (the glass itself does not resize).
+   Note: opacity, clip-path and transform cannot be animated here: on iOS, applied to the glass's outer layers, the glass frame and the blur behind it vanish entirely during the animation.
+   So only layout changes: the height shrinks from its actual height to 0 (track-list.js's setListMode measures it and writes pixels, so CSS can transition it), clipping with overflow-y: clip (no clipping left and right, the wave must reach the screen edges) */
+/* The clip's top edge is --head-pt above the top bar (made with padding and cancelled with a negative margin, leaving the layout unchanged): the top bar glass's shadow extends a little upwards,
+   and without the room it would be cut exactly by the shell's top edge, leaving a line of a different tone above the top bar */
+.head {
+  --head-pt: 28px;
+  flex: none;
+  padding-top: var(--head-pt);
+  margin-top: calc(-1 * var(--head-pt));
+  overflow-x: visible;
+  overflow-y: clip;
+  transition: height .5s var(--ease-out), margin .5s var(--ease-out);
+}
+.head-in { display: flex; flex-direction: column; gap: var(--gap); transition: margin-top .5s var(--ease-out); }
+.tools-wrap { display: contents; }
+
+/* now playing */
+.top { --glass-r: 26px; flex: none; min-height: 68px; cursor: pointer; }
+.top > .ql-content {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: inherit;
+  padding: 8px 16px 8px calc(8px + var(--win-l, 0px));
+}  /* --win-l: an iPad window's controls in the top-left corner; the glass still runs under them, its content moves clear (shell.js) */
+.cover {
+  width: 52px;
+  height: 52px;
+  border-radius: 18px;
+  flex: none;
+  background: var(--fill3) url("../default-cover.svg") center / cover no-repeat;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .22), inset 0 0 0 .5px rgba(255, 255, 255, .12);
+}
+.now { flex: 1; min-width: 0; position: relative; }
+/* the big numbers covering the title while a knob is turned (1.12x, +12 st) */
+.now-big {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  font: 700 30px/1 var(--font-rounded);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(5px) scale(.96);
+  transform-origin: 0 50%;
+  transition: opacity .14s ease, transform .32s var(--spring);
+  pointer-events: none;
+}
+/* extends right to cover the time (which is hidden): by the time's actual width (showBig in tempo-controls.js), not at all without a time; a fixed -84px would stick out of the top bar on phones when nothing is playing, cutting off part of the indicator */
+.now.tuning .now-big { opacity: 1; transform: none; right: var(--nb-right, 0px); }
+/* the big numbers take a fixed width (sized for the longest kind: "−12.5 st", "0.25x"): however the number changes length, the indicator on the right never moves */
+.nb-num { flex: none; white-space: pre; }
+.now-big[data-kind="pitch"] .nb-num { min-width: 4.3em; }
+.now-big[data-kind="speed"] .nb-num { min-width: 3em; }
+/* each digit and sign in a fixed-width cell, the decimal point in a narrow one: however the number changes, and whatever the glyph widths of the font, the string's length stays the same */
+.nb-num .fl.d { width: .62em; text-align: center; }
+.nb-num .fl.p { width: .28em; text-align: center; }
+.nb-num .fl-out { left: 0; right: 0; text-align: center; }
+/* the indicator next to the big numbers: tempo is a flowing band of light, pitch a bow-tie shape (drawn by tune-meter.js). While turning, the time on the right hides first to make room */
+.nb-meter {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 240px;
+  height: 54px;
+  margin: -10px 0 -10px 6px;
+  /* both ends fade out (14% each): the band and track dissolve at the edges rather than being cut off by the canvas; 10px above and below are already reserved for the glow */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+}  /* still 34px high in layout: the 10px extra above and below are for the glow, so the canvas edges do not cut it hard */
+.top:has(.now.tuning) .time { opacity: 0; }
+/* flipping by character (flipText): one cell per character; in changed cells the old character flips away upwards and the new one flips up from below */
+.fl { position: relative; display: inline-block; perspective: 220px; white-space: pre; }
+.fl-in { display: inline-block; transform-origin: 50% 55%; backface-visibility: hidden; }
+.fl-out {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 50% 45%;
+  backface-visibility: hidden;
+  pointer-events: none;
+}
+.now .title, .now .artist { transition: opacity .14s ease; }
+.now.tuning .title, .now.tuning .artist { opacity: 0; }
+.title {
+  font-weight: 600;
+  font-size: calc(17px * var(--ts, 1));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* a title wider than the top bar: scrolls slowly across and back, pausing at both ends (--shift and --dur set by now-bar.js from how far it overflows); fades out on the right instead of an ellipsis */
+.title > span { display: inline-block; }
+.title.marquee {
+  text-overflow: clip;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+}
+.title.marquee > span { padding-right: 14px; animation: marquee var(--dur, 10s) ease-in-out infinite; }
+.title.marquee.rest > span { animation-play-state: paused; }  /* when paused it finishes the pass and stops at the start (see fitTitle in now-bar.js) */
+@keyframes marquee {
+  0%, 16% { transform: translateX(0); }
+  50%, 66% { transform: translateX(var(--shift, 0px)); }
+  100% { transform: translateX(0); }
+}
+.artist {
+  color: var(--label2);
+  font-size: calc(15px * var(--ts, 1));
+  letter-spacing: -0.24px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.artist:empty, .no-songs .time { display: none; }
+.time {
+  color: var(--label2);
+  font: 500 13px var(--font-rounded);
+  letter-spacing: -0.08px;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+  transition: opacity .14s ease;  /* hidden while a knob is turned (the .top:has(.now.tuning) .time above) */
+}
+
+/* the colour wave (content layer, no glass): the canvas runs from the left edge of the screen to the right (cancelling .app's side padding) */
+.spectrum {
+  --bleed-l: calc(var(--safe-l) + var(--pad));
+  --bleed-r: calc(var(--safe-r) + var(--pad));
+  position: relative;
+  flex: none;
+  height: 19vh;
+  min-height: 112px;
+  max-height: 280px;
+  cursor: pointer;
+  overflow: hidden;
+  margin: 0 calc(-1 * var(--bleed-r)) 0 calc(-1 * var(--bleed-l));
+}
+.spectrum canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* glow layer: the same picture (half resolution) blurred, underneath the sharp layer */
+#specGlow { filter: blur(16px) saturate(1.25); opacity: var(--aurora-glow, .5); }
+/* the flowing wave while a song loads (spectrum.js's LOAD_QUIET_MS): it does not draw then, so its canvas fades out instead of holding the old song's last frame, and fades back in when drawing resumes */
+#specGl { transition: opacity .3s ease; }
+#specGl.quiet { opacity: 0; transition-duration: .15s; }
+.bpm-badge {
+  position: absolute;
+  left: calc(var(--safe-l) + var(--edge));
+  top: 2px;
+  pointer-events: none;
+  text-shadow: 0 1px 12px color-mix(in srgb, var(--bg) 40%, transparent);
+}
+.bpm-badge b {
+  font-family: var(--font-rounded);
+  font-size: 40px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: .3px;
+  font-variant-numeric: tabular-nums;
+}
+.bpm-badge b small {
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--label2);
+  margin-left: 5px;
+  letter-spacing: -0.24px;
+}
+.bpm-badge div { color: var(--label2); font-size: calc(13px * var(--ts, 1)); letter-spacing: -0.08px; margin-top: 1px; }
+.status {
+  position: absolute;
+  right: calc(var(--safe-r) + var(--edge));
+  top: 10px;
+  font-size: calc(13px * var(--ts, 1));
+  letter-spacing: -0.08px;
+  color: var(--label2);
+  text-align: right;
+  max-width: 58%;
+  pointer-events: none;
+}
+.status.warn { color: var(--tint2); }
+
+/* The base of the player's glass (empty, material only): the waveform progress bar and playback controls sit on top. Split into a base + two siblings so the loupe can stick out of the frame
+   and one piece of glass is never nested in another (WebKit draws nested backdrop-filter wrongly) */
+.deck {
+  --glass-r: var(--dock-r);
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  left: calc(var(--safe-l) + var(--dock-in));
+  right: calc(var(--safe-r) + var(--dock-in));
+  bottom: var(--bar-b);
+  height: var(--deck-h);
+}
+/* the waveform progress bar: in the upper half of the player's glass, with no background of its own; holding it brings up a loupe (.wave-loupe, a sibling of the frame) */
+.scrubber {
+  position: absolute;
+  z-index: 4;
+  left: calc(var(--safe-l) + var(--dock-in) + var(--corner-gap));
+  right: calc(var(--safe-r) + var(--dock-in) + var(--corner-gap));
+  bottom: var(--scrub-b);
+  height: var(--scrub-h);
+}
+.wave {
+  --glass-r: calc(var(--scrub-h) / 2);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--glass-r);
+  cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.wave > .ql-content {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  padding: 9px 22px 5px;
+}
+.wave canvas { display: block; flex: 1; min-width: 0; width: 100%; height: 100%; }
+.wave:focus-visible { outline-offset: 3px; }
+/* The loupe: pressed onto the track, one size larger than the frame (sticking out about 30% above and below), moving sideways with the finger; it appears / disappears with a spring.
+ * It is liquid glass itself (glass.js's loupe material), its edges refracting the waveform frame below */
+.wave-loupe {
+  position: absolute;
+  left: 0;
+  top: -32%;
+  height: 164%;
+  width: clamp(128px, 36%, 200px);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  scale: .35 .45;
+  transform-origin: 50% 50%;
+  transition: opacity .12s ease, scale .32s cubic-bezier(.4, 0, 1, 1);
+}
+.wave-loupe.show { opacity: 1; scale: 1; transition: opacity .1s ease, scale var(--spring-t) var(--spring); }  /* springy coming out, crisp going back */
+.loupe-glass {
+  --glass-r: 999px;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.loupe-glass:not(.ql-on) {
+  background: var(--loupe-bg);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .55), inset 0 0 0 1px rgba(255, 255, 255, .22), 0 8px 24px rgba(0, 0, 0, .3);
+}
+.loupe-glass > .ql-content { position: relative; z-index: 10; width: 100%; height: 100%; }
+/* iOS (WebKit): while glass is animated in scale / opacity, the waveform inside is not drawn during the animation, leaving just a blur (checked frame by frame).
+   So the outer layer does not animate and appears directly; the pop-up effect is the inner glass's width and height growing from small to full (animating size, not transform) */
+.webkit .wave-loupe { transition: none; scale: 1; opacity: 1; visibility: hidden; }
+.webkit .wave-loupe.show { transition: none; visibility: visible; }
+.webkit .wave-loupe.show > .loupe-glass { animation: loupe-pop .5s var(--spring) both; }
+@keyframes loupe-pop {
+  from { width: 38%; height: 44%; }
+  to { width: 100%; height: 100%; }
+}
+.wave-loupe canvas { display: block; width: 100%; height: 100%; }
+/* the lens highlight (when the engine has not taken over) */
+.loupe-glass:not(.ql-on)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 42%, rgba(255, 255, 255, 0) 80%, rgba(255, 255, 255, .08));
+}
+
+/* Playback controls (the lower half of the player's glass): the play mode · previous / play / next · settings.
+   Three columns: 1fr · the middle group sized to its content · 1fr. The text on the two sides differs in length, and the middle group (the play button) still stays centred */
+.bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: 6px;
+  position: absolute;
+  z-index: 4;
+  left: calc(var(--safe-l) + var(--dock-in) + var(--corner-gap));
+  right: calc(var(--safe-r) + var(--dock-in) + var(--corner-gap));
+  bottom: calc(var(--bar-b) + var(--deck-pb));
+  height: var(--bar-h);
+}
+.bar > .round:first-child { justify-self: start; }
+.bar > .round:last-child { justify-self: end; }
+.transport { min-width: 0; height: var(--bar-h); }
+.transport > .ql-content { display: flex; align-items: center; justify-content: center; height: 100%; padding: 0 6px; }
+/* previous / play / next are joined in one long capsule (iOS 26 grouped buttons: related actions share one background);
+   inside it the play button, the primary action, has a fill and a rim of its own */
+.tp-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--fill3);
+  box-shadow: var(--btn-rim);
+}
+.icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--label);
+  transition: transform var(--spring-t) var(--spring), background-color .15s;
+}
+.icon svg { width: 24px; height: 24px; }
+.icon svg path { fill: currentColor; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.icon.play {
+  width: 52px;
+  height: 52px;
+  background: color-mix(in srgb, var(--label) 6%, transparent);
+  box-shadow: var(--btn-rim);
+}
+.icon.play svg { width: 32px; height: 32px; }
+.icon:active { transform: scale(.86); background: var(--fill); transition-duration: .08s; }
+/* the play button shows its pressed colour under a mouse pointer too: this outranks the hover colour in responsive.css */
+.bar .tp-group .icon.play:active { background: var(--fill); }
+/* round buttons: the sort button beside the search field is one as it is; the two at the sides of the playback row build on it */
+.round {
+  --glass-r: 29px;
+  flex: none;
+  width: 58px;
+  height: 58px;
+  color: var(--label);
+  transition: transform var(--spring-t) var(--spring), color .2s;
+}
+.round > .ql-content { display: grid; place-items: center; height: 100%; }
+.round svg { width: 24px; height: 24px; }
+.round svg path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.round:active { transform: scale(.9); transition-duration: .08s; }
+.round.on { color: var(--tint); }
+.round.glass:not(.ql-on) { background: linear-gradient(180deg, var(--glass-sheen), transparent 45%), var(--glass); }
+/* The two at the sides of the playback row: capsules with an icon and a word or two (left: the current play mode, right: "Settings").
+   The capsule is drawn on ::before, 40 high like the previous / next rounds, while the button itself is taller, the extra above and below being a more forgiving tap area.
+   When they do not fit (.bar.compact, measured by playback.js's fitBar) the text hides and they become icon-only rounds */
+.bar .round { position: relative; width: auto; min-width: 44px; height: 48px; padding: 0; border-radius: 50%; }
+.bar .round::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 40px;
+  translate: 0 -50%;
+  border-radius: 999px;
+  background: var(--fill3);
+  box-shadow: var(--btn-rim);
+  pointer-events: none;
+  transition: background-color .15s;
+}
+.bar .round:active::before { background: var(--fill); }
+/* the tap area extends into the corner: all the way to the player's edge (what you see is still the capsule). On large screens a thumb reaching for corner buttons often lands slightly outside them */
+.bar > .round::after { content: ""; position: absolute; top: -4px; bottom: calc(-1 * var(--deck-pb) - 2px); }
+.bar > .round:first-child::after { left: calc(-1 * var(--corner-gap)); right: -3px; }
+.bar > .round:last-child::after { left: -3px; right: calc(-1 * var(--corner-gap)); }
+.bar .round > .ql-content {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 9px;
+}
+.bar .round svg { flex: none; width: 18px; height: 18px; }
+.rl {
+  font-size: calc(12px * var(--ts, 1));
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  white-space: nowrap;
+  text-align: center;
+}
+.bar.compact .rl { display: none; }
+.bar.compact .round > .ql-content { padding: 0; }
+.bar.compact .round { width: 44px; }
+/* the right one is settings: a gear when closed, a downward arrow when open (panel showing).
+   Holding it and dragging upwards pulls the panel out (settings-panel.js), so the browser must not take that drag for a scroll */
+#menuBtn { touch-action: none; }
+.bar #menuBtn .mg-gear .ring { stroke-width: 2.4; }
+.bar #menuBtn .mg-down, .bar #menuBtn[aria-expanded="true"] .mg-gear { display: none; }
+.bar #menuBtn[aria-expanded="true"] .mg-down { display: block; }

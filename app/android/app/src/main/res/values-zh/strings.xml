@@ -1,0 +1,28 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- Chinese (any region): translations of res/values/strings.xml -->
+<resources>
+    <string name="playback_channel">播放</string>
+    <string name="media_prev">上一首</string>
+    <string name="media_play">播放</string>
+    <string name="media_pause">暂停</string>
+    <string name="media_next">下一首</string>
+    <string name="err_cancelled">已取消</string>
+    <string name="err_folder_gone">无法找到上次使用的文件夹</string>
+    <string name="err_no_remembered_folder">没有已保存的文件夹</string>
+    <string name="err_folder_not_found">无法找到该文件夹</string>
+    <string name="err_read_folder">无法读取该文件夹：%1$s</string>
+    <string name="err_cannot_open">无法打开</string>
+    <string name="err_read_library">无法读取曲库文件：%1$s</string>
+    <string name="err_no_open_folder">没有打开的文件夹</string>
+    <string name="err_folder_changed">文件夹已更换</string>
+    <string name="err_no_content">没有内容</string>
+    <string name="err_create_file">无法创建文件</string>
+    <string name="err_write_denied">没有写入此文件夹的权限</string>
+    <string name="err_write_library">无法写入曲库文件：%1$s</string>
+    <string name="err_read_file">无法读取该文件：%1$s</string>
+    <string name="err_write_temp">无法写入临时文件：%1$s</string>
+    <string name="err_no_save">当前没有进行中的保存</string>
+    <string name="err_write">无法写入：%1$s</string>
+    <string name="err_open_save_location">无法打开保存位置</string>
+    <string name="err_save_failed">保存失败：%1$s</string>
+</resources>

@@ -1,0 +1,57 @@
+/* ---------------------------------------------------------------- accessibility */
+/* text only for screen readers: invisible and taking no space */
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+/* panels / menus that pop up move focus to the container itself (for screen readers), with no focus ring */
+[tabindex="-1"]:focus { outline: none; }
+/* Reduce Transparency: the media query where the browser reports it. WebKit has no such query, so in the iOS app the system setting arrives as
+   <html class="reduce-transparency"> (platform/transparency.js), and the class gets the same rules below (:where() keeps them at the media query's specificity).
+   Glass the engine has taken over (.ql-on) is made opaque by the engine itself (see glass.js). The rules here cover the CSS glass and the other see-through pieces:
+   the blurred cover background, the patch of material behind the pinned "Analysing…" line of the list header, and the loupe's lens.
+   In light mode that glass is solid white, so the white knob faces and round buttons (--knob-face) take the grey fill the other round buttons use */
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-theme="dark"]) { --knob-face: var(--fill3); }
+  .glass:not(.ql-on) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: var(--bg-elev) !important;
+  }
+  .ambient-img { display: none; }
+  .list-head.pinned .scan { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--bg-elev); }
+  .loupe-glass:not(.ql-on) { background: var(--bg-elev); }
+}
+:root:where(.reduce-transparency):not([data-theme="dark"]) { --knob-face: var(--fill3); }
+:where(.reduce-transparency) .glass:not(.ql-on) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: var(--bg-elev) !important;
+}
+:where(.reduce-transparency) .ambient-img { display: none; }
+:where(.reduce-transparency) .list-head.pinned .scan {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--bg-elev);
+}
+:where(.reduce-transparency) .loupe-glass:not(.ql-on) { background: var(--bg-elev); }
+/* Increase Contrast: stronger secondary text and separators, and an outline around every piece of glass.
+   Both themes are named: the dark colours in tokens.css sit on :root[data-theme="dark"], which a plain :root here would not outrank */
+@media (prefers-contrast: more) {
+  :root, :root[data-theme="dark"] { --label2: color-mix(in srgb, var(--label) 80%, transparent); --sep: var(--label3); }
+  .glass { outline: 1.5px solid var(--label3); outline-offset: -1.5px; }
+}
+/* Reduce Motion: nothing moves. Every transition is instant and every animation is off, whatever the component rules say.
+   The rules other files put under this media query only add what this one leaves alone (resting looks, delays, transforms);
+   where a plain dissolve should stay in place of the motion, the component says so with !important (the splash name, splash.css) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation: none !important; }
+}

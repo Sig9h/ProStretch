@@ -1,0 +1,47 @@
+/* ---------------------------------------------------------------- background: the cover heavily blurred (static: it is what the glass refracts, and if it moved everything would recompute every frame) */
+.ambient { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--bg); }
+/* Three layers take turns, each with five colours (a blob in each of the four corners + the base), as variables JS sets from the cover (a default set without a cover).
+   Song change = paint the new colours on one layer, put it on top, and fade its opacity from 0 to 1; the old layer below stays untouched (until fully covered). Every layer is opaque,
+   so this is exactly a proportional mix of the old and new images, with no brightening or darkening in between.
+   Using one layer with the five colours transitioning separately (@property) would look the same, but during the 1.1 s transition every frame would repaint the whole screen's gradients,
+   and all the glass above would recompute with it: the whole UI would stall on song changes (stalls of 170–410 ms in a row measured in the simulator, longer on phones).
+   This way each song change paints only once, and the transition is left to the compositor (opacity only).
+   each layer is only a quarter size, scaled up 4×: the gradients are blurry anyway, so there is no visible difference, with 1/16 of the pixels to paint and memory used. */
+@property --amb0 { syntax: "<color>"; inherits: false; initial-value: rgba(0, 0, 0, 0); }
+@property --amb1 { syntax: "<color>"; inherits: false; initial-value: rgba(0, 0, 0, 0); }
+@property --amb2 { syntax: "<color>"; inherits: false; initial-value: rgba(0, 0, 0, 0); }
+@property --amb3 { syntax: "<color>"; inherits: false; initial-value: rgba(0, 0, 0, 0); }
+@property --amb4 { syntax: "<color>"; inherits: false; initial-value: rgba(0, 0, 0, 0); }
+.ambient-img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 25%;
+  height: 25%;
+  transform: scale(4);
+  transform-origin: 0 0;
+  opacity: 0;
+  will-change: opacity;
+  background: radial-gradient(circle at 14% 14%, var(--amb0), transparent 62%), radial-gradient(circle at 88% 12%, var(--amb1), transparent 58%), radial-gradient(circle at 14% 86%, var(--amb2), transparent 60%), radial-gradient(circle at 86% 82%, var(--amb3), transparent 62%), var(--amb4);
+}
+.ambient-img.on { opacity: 1; }
+.ambient-img.live { transition: opacity 1.1s ease; }
+/* the cover's colours show through at the top and are covered more solidly further down (where the list is): titles and BPMs stay readable on any cover, and the tint never clashes with the background */
+.ambient::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, var(--veil-top) 12%, var(--veil-bottom) 58%);
+}
+
+/* ---------------------------------------------------------------- glass (control layer) */
+.glass { position: relative; border-radius: var(--glass-r, 24px); }
+/* CSS glass when the engine has not taken over */
+.glass:not(.ql-on) {
+  background: linear-gradient(180deg, var(--glass-sheen), transparent 45%), var(--glass);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  backdrop-filter: blur(28px) saturate(185%);
+  box-shadow: inset 0 1px 0 0 var(--glass-edge), inset 0 0 0 .5px var(--glass-rim), var(--glass-shadow);
+}
+/* the engine's content layer: all layout happens on this layer */
+.glass > .ql-content { position: relative; z-index: 10; height: 100%; }

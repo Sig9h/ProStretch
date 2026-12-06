@@ -1,0 +1,11 @@
+/* ---------------------------------------------------------------- button rims (--btn-rim in tokens.css)
+   Every button with "a solid background" has the same thin highlight rim: the detail view's A / B / Loop / Save and the small buttons below, presets, the three in the mini version, − / + in the number menu, segmented controls.
+   Blue ones (selected, primary) use --btn-rim-on instead. Text-only buttons ("Reset", arrows in rows) get none.
+   Pieces that draw their own background take the rim where that background is set: the playback row's capsules (layout.css), the Models page buttons and the batch bar (stems.css) */
+.dt-btn, .chip, .mini-ctl, .mini-gear, .km-step, .seg { box-shadow: var(--btn-rim); }
+.dt-btn[aria-pressed="true"], .chip[aria-pressed="true"], .km-ok { box-shadow: var(--btn-rim-on); }
+.dt-point.adjust { box-shadow: var(--btn-rim), 0 6px 18px rgba(0, 0, 0, .16); }
+.dt-btn:disabled, .dt-chips .chip:disabled { box-shadow: inset 0 0 0 .6px var(--glass-rim); }
+
+/* thick sliders (formant, balance, EQ, compressor): same shape, with the same thin highlight rim as buttons */
+.bar-slider { box-shadow: var(--btn-rim); }

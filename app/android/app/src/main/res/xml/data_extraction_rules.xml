@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What cloud backup and phone-to-phone transfer leave out (Android 12 and later; res/xml/backup_rules.xml says the same for earlier systems):
+     the separation models (stems-models/: large, and installed again from the app itself) and the diagnostic log (it stays on this phone, see ProStretchLog.java) -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="stems-models" />
+        <exclude domain="file" path="prostretch-log.txt" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="stems-models" />
+        <exclude domain="file" path="prostretch-log.txt" />
+    </device-transfer>
+</data-extraction-rules>

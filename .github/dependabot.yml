@@ -1,0 +1,20 @@
+# Weekly pull requests for newer GitHub Actions (the workflows pin each to a commit) and for the Capacitor packages in app/.
+# A version update is proposed only once the release has been out for two weeks; security updates, when switched on in the
+# repository's settings, are proposed at once.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      capacitor:
+        patterns: ["@capacitor/*"]

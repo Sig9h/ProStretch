@@ -1,0 +1,351 @@
+/* ---------------------------------------------------------------- song list (content layer) */
+.list {
+  transition: margin-top .5s var(--ease-out);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  margin: 0 calc(-1 * var(--pad));
+  padding: 4px 4px calc(var(--under) + 48px);
+  scroll-padding-bottom: calc(var(--under) + 48px);
+  /* scroll edge effect: the list fades out as it slides under the floating controls (still slightly visible under the waveform bar, gone by the dock), and fades a short way at the top too, so it never butts hard against the playback controls */
+  /* the list has faded out completely a little above the progress bar (not fading on behind it): near the bar's top edge songs can neither be seen nor tapped, so dragging the progress never accidentally changes songs */
+  --fade-from: calc(100% - var(--under) - 96px);
+  --fade-to: calc(100% - var(--under) - 22px);
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 12px, #000 var(--fade-from), transparent var(--fade-to));
+  mask-image: linear-gradient(180deg, transparent, #000 12px, #000 var(--fade-from), transparent var(--fade-to));
+}
+/* the header is content (song count, changing folders), not a control: no background, no blur, scrolling with the list */
+/* normally collapsed, taking no space; expanded while analysing / when only part is shown (height transition, the songs below moving smoothly) */
+.list-head {
+  overflow: hidden;
+  transition: max-height .35s var(--ease-out), min-height .35s var(--ease-out), opacity .25s ease;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  min-height: 44px;
+  font-size: calc(13px * var(--ts, 1));
+  letter-spacing: -0.08px;
+  color: var(--label2);
+  margin: 0 4px;
+}
+.list-head:not(.shown) { max-height: 0 !important; min-height: 0 !important; opacity: 0; pointer-events: none; }
+.list-head.shown { max-height: 44px; opacity: 1; }
+.text-btn {
+  color: var(--tint);
+  font-size: calc(15px * var(--ts, 1));
+  font-weight: 600;
+  letter-spacing: -0.24px;
+  min-height: 44px;
+  padding: 0 6px;
+  transition: opacity .2s ease, transform var(--spring-t) var(--spring);
+}
+.text-btn:active { opacity: .5; transform: scale(.96); transition-duration: .06s; }
+.list-head > span { white-space: nowrap; }
+/* Analysing: the header is pinned to the top of the list (the progress stays visible while scrolling down). Only that line of text gets a small patch of material (like a pinned section header on iOS),
+   while elsewhere the songs scrolling underneath still show through. top keeps clear of the 12px fade at the top of the list on phones */
+.list-head.pinned { position: sticky; top: 6px; z-index: 3; overflow: visible; }
+.list-head.pinned .scan {
+  padding: 0 10px;
+  margin-left: -10px;
+  border-radius: 14px;
+  background: var(--pill-mat);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: inset 0 0 0 .5px var(--glass-rim);
+}
+/* Scroll bar: not the system one: on wide screens the list card has rounded corners and the system scroll bar is drawn straight past them; on phones it would be drawn under the floating controls.
+   We draw a thin one ourselves (moved with scrolling by track-list.js), only visible while scrolling; it keeps clear of a stretch at both ends: --ind-t (the rounded corner / fade at the top),
+   and at the bottom = scroll-padding-bottom (phones: the height of the floating controls) + --ind-b */
+.list { scrollbar-width: none; --ind-t: 14px; --ind-b: 0px; }
+.list::-webkit-scrollbar { display: none; }
+.scroll-ind { position: sticky; top: 0; height: 0; z-index: 4; pointer-events: none; }
+.scroll-ind > i {
+  position: absolute;
+  right: 1px;
+  top: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--scroll-thumb);
+  opacity: 0;
+  transition: opacity .5s ease .2s, width .18s var(--ease-out), right .18s var(--ease-out);
+  will-change: transform;
+}
+.scroll-ind.on > i {
+  opacity: 1;
+  transition: opacity .12s ease, width .18s var(--ease-out), right .18s var(--ease-out);
+}
+/* Holding and dragging the scroll bar (like the system's): while the scroll bar is visible, a narrow strip at the right of the list takes the finger; hold 0.2 s and the scroll bar thickens, and dragging up and down moves the whole list (track-list.js).
+   while the scroll bar is not showing, this strip does not take the finger, so the BPM on the right can be tapped as usual */
+.scroll-ind > b { position: absolute; right: 0; top: 0; width: 26px; pointer-events: none; touch-action: pan-y; }
+.scroll-ind.on > b { pointer-events: auto; }
+.scroll-ind.grab > i { width: 8px; right: 3px; border-radius: 4px; opacity: 1; }
+.no-songs .scroll-ind { display: none; }
+/* Analysing: the left of the header becomes one line of text ("Analysing… 12/61") whose letters glow (the sweeping light below). When done: fade out, back to "n songs" */
+.scan {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  margin-right: auto;
+  height: 28px;
+  transition: opacity .35s var(--ease-out);
+}
+.scan.leaving { opacity: 0; transition-delay: .35s; }
+.scan-text {
+  font-size: calc(13px * var(--ts, 1));
+  letter-spacing: -0.08px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  color: var(--label2);
+}
+.scan-num { font-variant-numeric: tabular-nums; }
+/* The sweeping light: a bright band travels slowly from left to right through the letters, again and again (like "slide to unlock" on the old iOS lock screen).
+   How: the text colour is a gradient (the usual grey on both sides, a bright band in the middle), shown only inside the glyphs with background-clip: text,
+   with the gradient's position moving slowly right. On the "Analysing…" line above and on the "Rendering audio…" line in the export / separation panels (a little faster there) */
+.scan-text, .ex-note.shine, .t-artist.shine {
+  --shine-base: var(--label2);
+  --shine-peak: #ffffff;
+  background: linear-gradient(90deg, var(--shine-base) 0%, var(--shine-base) 41%, var(--shine-peak) 50%, var(--shine-base) 59%, var(--shine-base) 100%) 100% 0 / 300% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: shine 2.4s linear infinite;
+}
+.scan-text { animation-duration: 3.6s; }
+.ex-note.shine, .t-artist.shine { font-variant-numeric: tabular-nums; }
+/* light: the base is bright, so the band becomes "a lighter grey" (the text fades as it passes, as if lit); otherwise white light on a white base would be invisible */
+:root[data-theme="light"] .scan-text,
+:root[data-theme="light"] .ex-note.shine,
+:root[data-theme="light"] .t-artist.shine {
+  --shine-peak: rgba(60, 60, 67, .16);
+}
+/* Reduce Motion: plain text, no band */
+@media (prefers-reduced-motion: reduce) {
+  .scan-text, .ex-note.shine, .t-artist.shine { -webkit-text-fill-color: currentColor; background: none; }
+}
+@keyframes shine {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+
+.track {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  column-gap: 14px;
+  align-items: center;
+  padding: 8px 12px;
+  margin: 0 4px;
+  min-height: 68px;
+  border-radius: 18px;
+  cursor: pointer;
+  contain: layout style;
+  /* Only rows within three screens above and below the visible part are rendered (track-list.js's updateNear gives them .near); other rows only hold their place, so even tens of thousands of songs have only a hundred or so rows really laid out and painted.
+     Not the browser's own content-visibility: auto: it renders "only when close", with no control over the range, and when flicking fast the rows sliding in are not rendered in time, leaving a gap several rows high.
+     unrendered rows hold the measured row height (--row-h: the content height without padding), so rendered or not the height is the same, and the scroll bar and position never jump */
+  content-visibility: hidden;
+  contain-intrinsic-size: auto var(--row-h, 52px);
+  transition: background-color .2s, transform var(--spring-t) var(--spring);
+}
+.track::after {
+  content: "";
+  position: absolute;
+  left: 78px;
+  right: 12px;
+  bottom: 0;
+  height: .5px;
+  background: var(--sep);
+}
+/* no line under the last row (the rows are followed by #noMatch, see track-list.js), nor above and below the card of the song playing */
+.track:has(+ .no-match)::after, .track.current::after, .track:has(+ .track.current)::after { display: none; }
+.track:active { background: var(--fill3); }
+/* held: the row swells slowly and the menu pops out when time is up; it springs back on release / swipe */
+.track.pressing {
+  transform: scale(1.06);
+  background: var(--content-card);
+  z-index: 1;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .16), inset 0 0 0 .5px var(--glass-rim);
+  transition: transform .5s cubic-bezier(.4, 0, .7, 1) .06s, background-color .3s ease, box-shadow .4s ease;
+}
+/* the song playing: carried by a neutral light card (not filled with the tint, since covers come in every colour and a fill would clash), with the title in the tint colour */
+.track.near { content-visibility: visible; }
+.track.current {
+  background: var(--content-card);
+  content-visibility: visible;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .06), inset 0 0 0 .5px var(--glass-rim);
+}
+.track.current .t-title { color: var(--tint); font-weight: 600; }
+.thumb {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex: none;
+  background: var(--fill3) url("../default-cover.svg") center / cover no-repeat;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .16), inset 0 0 0 .5px rgba(255, 255, 255, .1);
+}
+.t-main { min-width: 0; }
+/* folder rows: a folder icon where the cover would be (tint colour, no shadow), a small arrow on the right; the "up one level" row at the top is shorter, with a back arrow as its icon */
+.track.folder .thumb {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tint) 14%, var(--fill3));
+  box-shadow: none;
+  color: var(--tint);
+}
+.track.folder .thumb svg { width: 58%; height: 58%; }
+.track.folder .thumb path { fill: currentColor; }
+.track.folder.up .thumb { background: var(--fill3); color: var(--label2); }
+.track.folder.up .thumb path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.track.folder .t-title { font-weight: 600; }
+.t-go { color: var(--label2); opacity: .55; display: grid; place-items: center; }
+.t-go svg { width: 18px; height: 18px; }
+.t-go path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.track.folder.up .t-go { display: none; }
+/* entering / leaving a folder: rows slide in from that side (the list is content, not glass, so transform may be animated) */
+@keyframes rows-in {
+  from { opacity: 0; transform: translateX(26px); }
+}
+/* search / filter results: float up a little from below (each row slightly later than the one before, the first 12 at most; the rest together) */
+@keyframes rows-up {
+  from { opacity: 0; transform: translateY(10px); }
+}
+.list.filter-in .track {
+  animation: rows-up .3s var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 12) * 18ms);
+}
+/* paging in a song's long-press menu (adjust BPM / adjust beat): the new page slides in from the right, from the left when going back */
+@keyframes rm-in {
+  from { opacity: 0; transform: translateX(22px); }
+}
+@keyframes rm-back {
+  from { opacity: 0; transform: translateX(-22px); }
+}
+.rm-page.in { animation: rm-in .3s var(--ease-out) both; }
+.rm-page.back { animation: rm-back .3s var(--ease-out) both; }
+.rm-nav { margin: -2px 0 2px; }
+@keyframes rows-out {
+  from { opacity: 0; transform: translateX(-26px); }
+}
+.list.nav-in .track { animation: rows-in .34s var(--ease-out) both; }
+.list.nav-out .track { animation: rows-out .34s var(--ease-out) both; }
+.t-title { font-size: calc(17px * var(--ts, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-artist {
+  color: var(--label2);
+  font-size: calc(15px * var(--ts, 1));
+  letter-spacing: -0.24px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.t-bpm {
+  text-align: right;
+  font-size: calc(13px * var(--ts, 1));
+  letter-spacing: -0.08px;
+  color: var(--label2);
+  font-variant-numeric: tabular-nums;
+  min-width: 56px;
+}
+.t-bpm b { color: var(--label); font: 600 calc(17px * var(--ts, 1)) var(--font-rounded); letter-spacing: 0; }
+.t-bpm .ratio {
+  display: block;
+  font-size: calc(12px * var(--ts, 1));
+  letter-spacing: 0;
+  color: var(--label2);
+  margin-top: 1px;
+}
+.t-bpm .pending { color: var(--label2); font-size: calc(13px * var(--ts, 1)); }
+.t-bpm .fail { color: var(--tint2); font-size: calc(13px * var(--ts, 1)); }
+/* songs shifted half a beat by the half-beat fix: a small tag before the number (only appears with the half-beat fix on in settings) */
+.t-bpm .hb {
+  display: inline-block;
+  vertical-align: 2px;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: calc(11px * var(--ts, 1));
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 16px;
+  color: var(--label2);
+  background: var(--fill3);
+}
+
+/* the song playing: bouncing bars over its cover */
+.eq {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: rgba(0, 0, 0, .4);
+}
+.eq i {
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: #fff;
+  transform-origin: 50% 100%;
+  animation: eq 0.9s ease-in-out infinite;
+}
+.eq i:nth-child(2) { animation-delay: -.3s; }
+.eq i:nth-child(3) { animation-delay: -.6s; }
+@keyframes eq {
+  0%, 100% { transform: scaleY(.3); }
+  50% { transform: scaleY(1); }
+}
+.paused .eq i, .eq.off i { animation-play-state: paused; }  /* off = scrolled out of view in the list (now-bar.js) */
+
+/* when empty */
+.empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px 24px 12px; }
+.empty-art { width: 56px; height: 56px; color: var(--label); opacity: .6; margin-bottom: 10px; }  /* the opacity on the whole drawing: with a see-through colour, the stems would show darker where they cross the note heads */
+.empty-art path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.empty-art circle { fill: currentColor; }
+.empty h1 { font-size: calc(22px * var(--ts, 1)); font-weight: 700; letter-spacing: -0.26px; margin: 0 0 8px; }
+.empty p {
+  margin: 0 0 8px;
+  color: var(--label2);
+  font-size: calc(15px * var(--ts, 1));
+  letter-spacing: -0.24px;
+  max-width: 300px;
+}
+.btn {
+  display: block;
+  min-width: 240px;
+  max-width: 100%;
+  height: 50px;
+  padding: 0 22px;
+  margin-top: 10px;
+  border-radius: 999px;
+  font-size: calc(17px * var(--ts, 1));
+  font-weight: 600;
+  color: var(--tint);
+  background: var(--fill3);
+  transition: transform var(--spring-t) var(--spring), filter .15s;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.btn.prominent {
+  color: var(--on-tint);
+  background: var(--tint);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 6px 18px color-mix(in srgb, var(--tint) 35%, transparent);
+}
+.btn:active { transform: scale(.96); filter: brightness(.92); transition-duration: .08s; }

@@ -1,0 +1,25 @@
+{
+  "name": "prostretch",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "ProStretch: a music player that changes speed, pitch and formant on the fly (phase vocoder in wasm SIMD and plain JS), for the web, iOS and Android",
+  "license": "MPL-2.0",
+  "scripts": {
+    "serve": "node server.js",
+    "serve:lan": "node server.js --lan",
+    "build:wasm": "sh engine/wasm/build.sh",
+    "test": "node test/pro-engine.test.mjs js && node test/pro-engine.test.mjs wasm && node test/engine-args.test.mjs && node test/playback-chain.test.mjs && node test/playback-chain.test.mjs js && node test/analysis.test.mjs && node test/engine-reuse.test.mjs js && node test/engine-reuse.test.mjs wasm && node test/realtime.test.mjs && node test/realtime.test.mjs js && node test/realtime-rebuild.test.mjs && node test/realtime-rebuild.test.mjs js && node test/param-changes.test.mjs && node test/loop.test.mjs && node test/loop.test.mjs js && node test/loop-paged.test.mjs && node test/loop-paged.test.mjs js && node test/formant-e2e.test.mjs && node test/stereo-e2e.test.mjs && node test/player/player.test.mjs && node test/player/separate.test.mjs && node test/player/metronome-e2e.mjs && node tools/format-css.mjs --check player/styles/*.css && node test/tools.test.mjs && node tools/cross-fields.cjs",
+    "test:player": "node test/player/player.test.mjs",
+    "test:equivalence": "node test/wasm-equivalence.test.mjs",
+    "bench": "node tools/bench.mjs",
+    "test:e2e": "node test/player/e2e/run.mjs",
+    "test:soak": "node test/player/soak.mjs",
+    "audit:screens": "node test/player/audit-screens.mjs",
+    "test:idle": "node test/player/idle-soak.mjs",
+    "test:fingerprint": "node tools/engine-fingerprint.mjs --check",
+    "test:structure": "node tools/cross-fields.cjs",
+    "format:css": "node tools/format-css.mjs player/styles/*.css",
+    "test:css": "node tools/format-css.mjs --check player/styles/*.css"
+  },
+  "private": true
+}

@@ -1,0 +1,16 @@
+# The Python packages the scripts in this folder import, at the versions models/get-model.mjs was checked with (Python 3.11).
+# Only these are pinned: the packages they depend on in turn are whatever pip resolves at install time, and no hashes are checked.
+torch==2.15.0
+numpy==2.4.6
+einops==0.8.2
+rotary-embedding-torch==0.9.2
+beartype==0.23.1
+ml-collections==1.1.0
+omegaconf==2.4.0
+pyyaml==6.0.3
+onnx==1.23.2
+onnxruntime==1.32.0
+onnxscript==0.7.2
+soundfile==0.14.0
+# Core ML conversion (export_coreml.py) runs on macOS only
+coremltools==9.0; sys_platform == "darwin"

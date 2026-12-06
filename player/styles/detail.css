@@ -1,0 +1,202 @@
+/* ---------------------------------------------------------------- detail view: fine waveform + loop (opened by tapping the "now playing" bar at the top)
+   on phones the list and flowing wave make way and this takes their place; on wide screens only the flowing wave on the left is replaced, and the list stays on the right */
+/* the arrow sits in a small ringed circle (the same thin highlight rim as other buttons), so the bar reads as something that can be tapped open */
+.top-more {
+  flex: none;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--fill3);
+  box-shadow: var(--btn-rim);
+  fill: none;
+  stroke: var(--label2);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: rotate .35s var(--ease-out), background-color .2s;
+}
+.top:active .top-more { background: var(--fill); }
+.detail-mode:not(.detail-closing) .top-more { rotate: 180deg; }
+.detail-mode .head { overflow-y: visible; }  /* with the detail view open, the shell's bottom edge sits right against the top bar, and clipping would cut the top bar glass's shadow flush with the bottom edge (shadow on both sides, none below, so the tones do not match) */
+.no-songs .top-more, .top:has(#titleText.idle) .top-more { display: none; }  /* nothing playing: no detail to open, the arrow is hidden */
+.detail {
+  --dt-rest: var(--wave-lens-rest);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  transform-origin: 50% 0;
+}
+/* Opening: things drop down from under the top bar one by one (time, waveform, buttons, list, each after the other, with a little bounce);
+   closing: the whole block shrinks back into the top bar and fades (0.19 s; detail-view.js's setDetail waits for it before bringing the list back), then the list and flowing wave float up from below.
+   the knob row below does not wait: it starts growing back as soon as closing starts (the "mini" rules do not count during .detail-closing) */
+.detail > * { animation: dt-drop .52s var(--spring-soft) backwards; }
+.detail > :nth-child(2) { animation-delay: .03s; }
+.detail > :nth-child(3) { animation-delay: .06s; }
+.detail > :nth-child(4) { animation-delay: .09s; }
+.detail > :nth-child(5) { animation-delay: .12s; }
+.detail > :nth-child(n+6) { animation-delay: .15s; }
+@keyframes dt-drop {
+  from { opacity: 0; translate: 0 -22px; scale: .96; }
+  45% { opacity: 1; }
+}
+.detail-closing .detail { animation: dt-out .19s cubic-bezier(.4, 0, 1, 1) both; pointer-events: none; }
+@keyframes dt-out {
+  to { opacity: 0; translate: 0 -16px; scale: .96; }
+}
+.detail-closed .spectrum, .detail-closed .list { animation: dt-back .42s var(--ease-out) backwards; }
+.detail-closed .list { animation-delay: .06s; }
+@keyframes dt-back {
+  from { opacity: 0; translate: 0 16px; }
+}
+.detail-mode .spectrum, .detail-mode .tools-wrap, .detail-mode .list { display: none; }
+.dt-time {
+  flex: none;
+  text-align: center;
+  font-size: calc(22px * var(--ts, 1));
+  font-weight: 600;
+  letter-spacing: -0.26px;
+  font-variant-numeric: tabular-nums;
+  color: var(--label);
+  padding: 2px 0 6px;
+}
+.dt-time.scrub { color: var(--tint); }
+.dt-wave { flex: none; height: clamp(92px, 17dvh, 160px); margin: 0 calc(-1 * var(--pad)); }  /* the waveform need not be very tall: the space saved goes to the loop point list */
+.dt-canvas { position: relative; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+.dt-canvas:active { cursor: grabbing; }
+.dt-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dt-row { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 12px 0 0; }
+.dt-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 58px;
+  border-radius: 18px;
+  background: var(--fill3);
+  color: var(--label);
+  transition: background-color .2s, color .2s, transform var(--spring-t) var(--spring), opacity .2s;
+}
+.dt-btn:active { transform: scale(.96); }
+.dt-btn b { font-size: calc(20px * var(--ts, 1)); font-weight: 600; line-height: 24px; }
+.dt-btn svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dt-btn small {
+  font-size: calc(11px * var(--ts, 1));
+  letter-spacing: .06px;
+  color: var(--label2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dt-btn.set { color: var(--tint); }
+.dt-point { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }  /* hold and drag sideways = adjust this point */
+.dt-point.adjust {
+  background: color-mix(in srgb, var(--tint) 20%, var(--fill3));
+  color: var(--tint);
+  transform: scale(1.07);
+  z-index: 1;  /* lifted above its neighbours; its shadow is set with the rims in buttons.css */
+}
+.dt-point.adjust small { color: var(--tint); }
+.dt-point.adjust small::before { content: "‹ "; }
+.dt-point.adjust small::after { content: " ›"; }
+.dt-btn.two svg { width: 18px; height: 18px; }
+.dt-btn.two { gap: 0; }  /* tempo changed: two lines of text (actual playing time / original length in the song), with a smaller icon */
+.dt-btn .dt-sub { font-size: calc(10px * var(--ts, 1)); opacity: .8; }
+.dl-len small { margin-left: 3px; font-size: calc(12px * var(--ts, 1)); color: var(--label3); }
+.dt-loop.on .dl-len small { color: inherit; opacity: .7; }
+.dt-btn[aria-pressed="true"] { background: var(--tint); color: var(--on-tint); }
+.dt-btn[aria-pressed="true"] small { color: var(--on-tint); opacity: .85; }
+.dt-btn:disabled, .dt-chips .chip:disabled { opacity: .35; }
+.dt-chips { flex: none; display: flex; gap: 8px; padding: 10px 0 2px; overflow-x: auto; scrollbar-width: none; }
+.dt-chips::-webkit-scrollbar { display: none; }
+.dt-chips .chip[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--tint) 18%, transparent);
+  color: var(--tint);
+}
+.dt-chips #dtClear { margin-left: auto; }
+.detail > .quick-title { flex: none; padding: 10px 4px 4px; }
+/* the list reaches the bottom of the screen and fades out as it slides under the floating controls (like the song list), rather than being cut off above them */
+.dt-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-bottom: calc(var(--under) + 30px);
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - var(--under) - 46px), transparent calc(100% - var(--under) - 6px));
+  mask-image: linear-gradient(180deg, #000 calc(100% - var(--under) - 46px), transparent calc(100% - var(--under) - 6px));
+}
+.dt-loop:first-child { border-top-left-radius: 18px; border-top-right-radius: 18px; }
+.dt-loop:last-child { border-bottom-left-radius: 18px; border-bottom-right-radius: 18px; }
+.dt-list::-webkit-scrollbar { display: none; }
+.dt-empty {
+  color: var(--label2);
+  font-size: calc(15px * var(--ts, 1));
+  letter-spacing: -0.24px;
+  text-align: center;
+  padding: 18px 12px;
+}
+.dt-loop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 6px 0 14px;
+  background: var(--fill3);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.dt-loop + .dt-loop { box-shadow: inset 0 .5px 0 var(--sep, rgba(120, 120, 128, .28)); }
+.dt-loop .dl-n {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--fill);
+  color: var(--label2);
+  font-size: calc(13px * var(--ts, 1));
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+}
+.dt-loop.on .dl-n { background: var(--tint); color: var(--on-tint); }
+.dt-loop .dl-main {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: calc(17px * var(--ts, 1));
+  letter-spacing: -0.43px;
+  color: var(--label);
+}
+.dt-loop.on .dl-main { color: var(--tint); }
+.dt-loop .dl-len { color: var(--label2); font-size: calc(15px * var(--ts, 1)); }
+.dt-loop .dl-del { flex: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--label2); }
+.dt-loop .dl-del svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+@media (orientation: portrait) and (max-height: 680px) {
+  .dt-wave { height: 76px; }
+  .dt-btn { height: 50px; }
+  .dt-time { font-size: calc(20px * var(--ts, 1)); padding-bottom: 2px; }
+}

@@ -1,0 +1,292 @@
+/* ---------------------------------------------------------------- bottom dock (modelled on the iOS home screen dock)
+   not at the very bottom (the player is below it): capsule-shaped, --dock-in from the left and right screen edges.
+   three equally sized "icons" inside: the two knobs (value written in the middle) and files, evenly spaced, with no labels below */
+.bottom {
+  --glass-r: calc(var(--toolbar-h) / 2);
+  position: absolute;
+  z-index: 3;
+  left: calc(var(--safe-l) + var(--dock-in));
+  right: calc(var(--safe-r) + var(--dock-in));
+  bottom: var(--knobs-b);
+  height: var(--toolbar-h);
+  transition: opacity .24s ease, transform var(--spring-soft-t) var(--spring-soft), visibility 0s, height .5s var(--ease-out);  /* height: changes back and forth with the mini version (see below) */
+}
+.bottom > .ql-content { display: flex; align-items: center; justify-content: space-evenly; padding: 0 6px; }
+/* The mini version (detail view open): this row shrinks from 84px to a 52px strip, the knobs shrink and fade, replaced by two slim sliders and a small "Files" button ("×0.50 ─●── −4st ──●─ Files").
+   the height is --toolbar-h, so --under shrinks with it and the detail view gains some space */
+.detail-mode:not(.detail-closing) .app { --toolbar-h: 52px; --under: calc(var(--knobs-b) + var(--toolbar-h)); }  /* --under was computed on the layer above and must be recomputed here */
+.bottom .knob, .bottom .menu-btn { transition: opacity .22s ease .12s, scale .5s var(--spring-soft), visibility 0s; }
+.detail-mode:not(.detail-closing) .bottom .knob, .detail-mode:not(.detail-closing) .bottom .menu-btn {
+  opacity: 0;
+  scale: .5;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .14s ease, scale .4s var(--ease-out), visibility 0s .2s;
+}
+.mini {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  opacity: 0;
+  scale: 1.12 1.5;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .14s ease, scale .4s var(--ease-out), visibility 0s .2s;
+}
+.detail-mode:not(.detail-closing) .mini {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity .22s ease .12s, scale .5s var(--spring-soft), visibility 0s;
+}
+/* the value itself is a slider: a long capsule with a tint layer from the centre (the default) to the current position, a thin line marking where it is now, and the text on top */
+.mini-ctl {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 36px;
+  border-radius: 18px;
+  background: var(--fill3);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  cursor: ew-resize;
+  outline: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform var(--spring-t) var(--spring), background-color .15s ease;
+}
+/* The tint runs over the whole capsule (at either end of the range it reaches the rounded end), while the line keeps 14px from the ends, clear of the curve:
+   so the line always sits inside the tint, never on its edge */
+.mini-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(100% * var(--fa, .5));
+  width: calc(100% * var(--fw, 0));
+  background: color-mix(in srgb, var(--tint) 24%, transparent);
+  transition: background-color .15s ease;
+}
+.mini-mid {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 1.5px;
+  height: 6px;
+  margin-left: -.75px;
+  border-radius: 1px;
+  background: var(--label3);
+  opacity: .7;
+}
+.mini-pos {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: calc(14px + (100% - 28px) * var(--f, .5));
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 1.5px;
+  background: var(--tint);
+  transition: top var(--spring-t) var(--spring), bottom var(--spring-t) var(--spring);
+}
+.mini-val {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  font: 600 14px / 36px var(--font-rounded);
+  letter-spacing: -0.2px;
+  font-variant-numeric: tabular-nums;
+  color: var(--label);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.mini-val small { font: 600 10.5px / 1 var(--font-rounded); color: var(--label2); margin-left: 1px; }
+.mini-ctl.active { transform: scale(1.04); }
+.mini-ctl.active .mini-fill { background: color-mix(in srgb, var(--tint) 36%, transparent); }
+.mini-ctl.active .mini-pos { top: 4px; bottom: 4px; }
+.tabbing .mini-ctl:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--tint) 70%, transparent);
+  outline-offset: 2px;
+}
+.mini-gear {
+  flex: none;
+  height: 36px;
+  padding: 0 12px 0 9px;
+  border-radius: 18px;
+  background: var(--fill3);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: calc(14px * var(--ts, 1));
+  font-weight: 600;
+  letter-spacing: -0.15px;
+  color: var(--label);
+  white-space: nowrap;
+  transition: transform var(--spring-t) var(--spring), background-color .15s ease, color .15s ease;
+}
+.mini-gear:active { transform: scale(.94); transition-duration: .08s; }
+.mini-gear svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+@media (max-width: 374px) {
+  .mini-gear span { display: none; }
+  .mini-gear { padding: 0 9px; }
+}
+/* Reduce Motion: accessibility.css makes every transition instant; the delays that stagger the swap between the knobs and the slim strip go as well */
+@media (prefers-reduced-motion: reduce) {
+  .bottom, .bottom .knob, .bottom .menu-btn, .mini { transition-delay: 0s !important; }
+}
+.knob { display: flex; flex-direction: column; align-items: center; user-select: none; -webkit-user-select: none; }
+.knob-dial {
+  position: relative;
+  width: var(--knob);
+  height: var(--knob);
+  touch-action: none;
+  cursor: ew-resize;
+  border-radius: 50%;
+  transition: transform var(--spring-t) var(--spring);
+}
+.knob.active .knob-dial { transform: scale(1.1); }
+.knob-dial svg { width: 100%; height: 100%; overflow: visible; }
+.knob-track { fill: none; stroke: var(--fill); stroke-width: 6; stroke-linecap: round; }
+.knob-fill {
+  fill: none;
+  stroke: var(--tint);
+  stroke-width: 6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--tint) 55%, transparent));
+}
+.knob-face { fill: var(--knob-face); stroke: var(--glass-edge); stroke-width: 1; }
+.knob-sheen { pointer-events: none; opacity: var(--sheen-a); }
+.knob.active .knob-face { stroke: var(--tint); stroke-width: 1.5; }
+/* the centre of the dial: value (large) + name (small); font size follows the knob size */
+.knob-readout { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.knob-num { white-space: nowrap; }
+.knob-value {
+  font: 600 calc(var(--knob) * var(--fs, .22)) / 1.05 var(--font-rounded);
+  letter-spacing: -0.3px;
+  font-variant-numeric: tabular-nums;
+}
+.knob.tight { --fs: .19; }
+.knob.tight .knob-value { letter-spacing: -0.6px; }  /* values with decimals (+12.5st): one size smaller */
+.knob-unit { font: 600 11px / 1 var(--font-rounded); color: var(--label2); }
+/* the third button in the knob row ("Files"): a round button the same size and finish as the knob dials (it is not a knob, so no track ring is drawn around it); the tappable area is still the whole --knob */
+.menu-btn { width: var(--knob); height: var(--knob); display: grid; place-items: center; border-radius: 50%; }
+.menu-glyph {
+  width: 72%;
+  height: 72%;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 18%, rgba(255, 255, 255, var(--sheen-a)), rgba(255, 255, 255, 0) 55%), var(--knob-face);
+  box-shadow: inset 0 0 0 .7px var(--glass-edge);
+  transition: transform var(--spring-t) var(--spring), background-color .2s;
+}
+.menu-glyph svg {
+  grid-area: 1 / 1;
+  width: 54%;
+  height: 54%;
+  transition: transform var(--spring-t) var(--spring), opacity .18s ease;
+}
+.menu-glyph path { stroke: var(--label); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.menu-btn:active .menu-glyph { transform: scale(.88); transition-duration: .08s; }
+/* ---------------------------------------------------------------- knobs standing at the side of the screen (html.side-dock, added by shell.js from the safe areas reported natively)
+   Both screens of a foldable (iPhone Duo) have a system strip on the right: time and signal arranged vertically at the top, empty below; so the right safe area is 84.
+   Apple's design guidance for such screens: controls normally at the top or bottom, such as toolbars and tab bars, move into the side strip, saving vertical space for content, with the same position in both postures.
+   So on such screens the knob row (tempo, pitch, files) goes vertically into that strip, centred vertically (the status bar items take only the top part);
+   the layer it occupied in the normal layout disappears (--toolbar-h and --stack-gap become zero, and the list gains some height).
+   With the detail view open it does not shrink to a strip either (it takes no space from the songs), and the settings panel attaches above the player instead (placeQuick in settings-panel.js) */
+:root.side-dock { --toolbar-h: 0px; --stack-gap: 0px; --top-r: clamp(28px, calc(var(--screen-r) - 16px), 40px); }
+/* Top bar: these screens have no status bar at the top, so the top bar sits in the screen's top-left corner. Its usual radius (26) is much smaller than the screen's (around 55), and the corners do not match.
+   The radius becomes concentric with the screen (screen radius − 16 margin, at most 40), the top bar grows to twice that radius in height, and the cover one size larger.
+   the glass engine writes --glass-r into the element's own style and each layer inside has its own copy, so !important is needed here, with every layer following the card's radius (the same approach as export.css) */
+.side-dock .top {
+  --glass-r: var(--top-r) !important;
+  border-radius: var(--top-r) !important;
+  min-height: calc(var(--top-r) * 2);
+}
+.side-dock .top.ql-on > * { border-radius: inherit !important; }
+.side-dock .top > .ql-content { padding: 10px 20px 10px 10px; }
+.side-dock .top .cover {
+  width: calc(var(--top-r) * 2 - 20px);
+  height: calc(var(--top-r) * 2 - 20px);
+  border-radius: calc(var(--top-r) - 10px);  /* concentric with the top bar's radius (top bar radius − the cover's 10 from the edge): the top bar is a capsule with round ends, so the cover inside is a circle. A rounded square with radius 22 looks too square inside a semicircle */
+}
+.side-dock .detail-mode:not(.detail-closing) .app { --toolbar-h: 0px; --under: var(--knobs-b); }
+.side-dock .bottom {
+  --glass-r: 38px;
+  --knob: 68px;  /* the same size as usual (the strip is 84 wide: 4 to spare on each side) */
+  position: fixed;
+  grid-area: auto;
+  left: auto;
+  /* horizontal position: in one vertical line with the status bar's time and signal above. Measured in the simulator, their centre lines are 48 from the right edge on both screens
+     (the strip is 84 wide, so its centre line is not in the middle but 6 further in) */
+  right: calc(var(--safe-r) / 2 + 6px - 38px);
+  top: 0;
+  bottom: 0;
+  width: 76px;
+  height: fit-content;
+  margin: auto 0;
+  transform: none;
+}
+.side-dock.side-dock-l .bottom { right: auto; left: calc(var(--safe-l) / 2 + 6px - 38px); }
+.side-dock .bottom > .ql-content {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: auto;
+  padding: 8px 0;
+}
+.side-dock .detail-mode:not(.detail-closing) .bottom .knob,
+.side-dock .detail-mode:not(.detail-closing) .bottom .menu-btn {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.side-dock .mini { display: none; }
+/* Small phones (html.small-phone, set by shell.js from core.js's smallPhone): the knob row is the slim strip all the time, 52 high instead of 84, and the list gets the difference.
+   The same look as with the detail view open, without the animation in between */
+:root.small-phone:not(.side-dock) { --toolbar-h: 52px; }
+.small-phone:not(.side-dock) .bottom .knob, .small-phone:not(.side-dock) .bottom .menu-btn {
+  opacity: 0;
+  scale: .5;
+  visibility: hidden;
+  pointer-events: none;
+}
+/* visibility: inherit, not visible: the strip follows the row it sits in, so it stays hidden with the rest of the UI during the splash (splash.css hides the row, not each piece) */
+.small-phone:not(.side-dock) .mini { opacity: 1; scale: 1; visibility: inherit; pointer-events: auto; }
+/* the 30 the slim strip saves goes to the BPM and colour wave above the list (13vh is only 87 on an SE, too little for the two), not to the list: the list starts lower.
+   Not while no song is open (the empty screen flattens the wave to make room for its buttons, see responsive.css) */
+@media (orientation: portrait) {
+  .small-phone:not(.side-dock) body:not(.no-songs) .spectrum { height: calc(13vh + 30px); min-height: 102px; }
+}
+/* settings is in this strip too (#sideMenu); the button at the player's bottom right hides, and the middle group of buttons stays centred (the grid's second column) */
+.side-only { display: none; }
+.side-dock .side-only { display: grid; }
+.side-dock .bar #menuBtn { display: none; }
+.menu-btn .mg-gear { width: 62%; height: 62%; }
+.menu-btn .mg-gear .ring { stroke-width: 3; }
+.menu-btn .mg-down { opacity: 0; transform: rotate(-90deg) scale(.6); }
+.menu-btn[aria-expanded="true"] .mg-gear { opacity: 0; transform: rotate(90deg) scale(.6); }
+.menu-btn[aria-expanded="true"] .mg-down { opacity: 1; transform: none; }
+/* while the panel it opens is showing, the button is filled with the tint */
+.menu-btn[aria-expanded="true"] .menu-glyph {
+  background: var(--tint);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+.menu-btn[aria-expanded="true"] .menu-glyph path { stroke: #fff; }

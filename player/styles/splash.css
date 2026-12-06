@@ -1,0 +1,75 @@
+/* ---------------------------------------------------------------- splash (the small script at the top of index.html adds .splashing; spectrum.js's splash takes over)
+   .splashing: only the background, the flowing wave above (in its usual place, not moved) and the name in the middle of the screen. The rest of the UI is visibility: hidden
+               (not display: layout carries on as usual, so the wave is where it normally is).
+   .splash-out: the UI comes in: the top bar drops from above, the list floats up from below and the two pieces at the bottom fade in, one after another; the name grows slightly and fades.
+               each piece moves itself (translate / opacity), not the shell around it: on iOS, applying these to the glass's outer layers makes the glass vanish entirely (see the notes on .head in layout.css) */
+.splashing .top, .splashing .app > :not(.head), .splashing .bpm-badge, .splashing .status { visibility: hidden; }
+.splashing .spectrum { pointer-events: none; }
+/* in the two-column layout the search bar sets visibility: visible itself (responsive.css), so the rule above cannot hide it, and the search bar would keep showing at the top right during the splash */
+.splashing .list-tools { visibility: hidden; }
+.splash-word {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font: 700 calc(34px * var(--ts, 1)) / 1 var(--font-rounded);
+  letter-spacing: .16em;
+  text-indent: .16em;
+  color: var(--label);
+}
+@media (min-width: 960px), (min-width: 640px) and (min-aspect-ratio: 4/5) {
+  /* The splash name: aligned with the flowing wave. In one column the wave spans the whole screen, so the centre of the screen is right; in two columns the wave is only in the left column
+     (from the left of the screen to the right edge of that column), and the name in the centre of the screen would land in the gap between the two columns.
+     so here the name's box is as wide as the wave: left = .app's left, width = the left padding + the left column's width (computed like the 5fr : 6fr wide-screen grid with a 16px gap in responsive.css) */
+  .splash-word {
+    --app-w: min(100vw, 1440px);
+    --col-1: max(296px, calc((var(--app-w) - var(--safe-l) - var(--safe-r) - 2 * var(--pad) - 16px) * 5 / 11));
+    inset: 0 auto 0 calc((100vw - var(--app-w)) / 2);
+    width: calc(var(--safe-l) + var(--pad) + var(--col-1));
+    /* In two columns the wave is in the middle of the left column (not at the top of the screen as in one column): the name in the centre of the screen would sit on the wave.
+       so it moves down below the wave: at its strongest the wave takes less than 20% of the screen height above and below, so the name's centre line is 12vh + 6px below the screen centre (right under the wave, not too far) */
+    box-sizing: border-box;
+    padding-top: calc(24vh + 12px);
+  }
+}
+/* the name's animation is as long as the wave's (0.35 s still + 1.5 s surge, see spectrum.js's splash): the letter spacing tightens slowly from wide, finishing just as the UI comes in */
+.splashing .splash-word { display: flex; animation: splash-word-in 1.85s cubic-bezier(.25, .6, .3, 1) backwards; }
+.splash-out .splash-word { display: flex; animation: splash-word-out .5s cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes splash-word-in {
+  from { opacity: 0; scale: .96; letter-spacing: .44em; text-indent: .44em; }
+  30% { opacity: 1; }
+}
+@keyframes splash-word-out {
+  to { opacity: 0; scale: 1.08; }
+}
+.splash-out .top { animation: splash-top .7s var(--spring-soft) backwards; }
+.splash-out .app > :not(.head) { animation: splash-up .7s var(--ease-out) backwards; }
+.splash-out .list-tools { animation: splash-up .7s var(--ease-out) .06s backwards; }  /* its wrapper (.tools-wrap) has no box of its own to animate */
+.splash-out .app > .list { animation-delay: .1s; }
+/* the two pieces at the bottom only fade in where they stand: the knob row, then the player (its glass, the waveform bar and the playback row together).
+   A waveform bar rising from below reads as a jerk upwards */
+.splash-out .app > .bottom { animation: splash-fade .5s ease .16s backwards; }
+.splash-out .app > .deck, .splash-out .app > .scrubber, .splash-out .app > .bar {
+  animation: splash-fade .5s ease .22s backwards;
+}
+.splash-out .bpm-badge, .splash-out .status { animation: splash-fade .5s ease .35s backwards; }
+@keyframes splash-top {
+  from { opacity: 0; translate: 0 -26px; }
+}
+@keyframes splash-up {
+  from { opacity: 0; translate: 0 34px; }
+}
+@keyframes splash-fade {
+  from { opacity: 0; }
+}
+/* Reduce Motion: accessibility.css turns every animation off, so the name stands still and the UI simply appears.
+   The name alone keeps a short dissolve (!important outranks that rule): otherwise it would stay, fully opaque, on top of the UI until spectrum.js removes it */
+@media (prefers-reduced-motion: reduce) {
+  .splash-out .splash-word { animation: splash-word-fade .3s ease forwards !important; }
+}
+@keyframes splash-word-fade {
+  to { opacity: 0; }
+}

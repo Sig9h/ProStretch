@@ -1,0 +1,76 @@
+/* ---------------------------------------------------------------- gaps around the bottom controls: an invisible spacer, so faded-out songs behind cannot be tapped
+   covers the whole band from the top of the waveform bar to the bottom of the screen (the part under the dock over the home indicator, both sides of the dock, between the waveform bar and the dock). It is above the list and below the controls */
+.tap-guard { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; height: calc(var(--under) + 26px); }  /* a little taller than the progress bar: the songs there have faded out, so a tap can only hit this spacer */
+.no-songs .tap-guard { height: calc(var(--under) + 6px); }
+
+/* ---------------------------------------------------------------- full-screen list (single-column layout): only the list, the waveform progress bar and playback controls remain, with search, sort and filter on top.
+   The switch is animated, and entirely by "animating layout" (bottom / top / row height / margin), without transform or opacity: on iOS, as soon as the glass's outer layers animate either of those,
+   the glass frame and blur are not drawn during the animation (frame by frame: the frame vanishes, the dock suddenly disappears, then jumps back at the end).
+     The top part (now playing, wave) collapses and the list grows taller; the search field drops in from the top of the screen;
+     the dock slides down off the screen, the playback controls drop into its place (a little further from the bottom edge, clear of the home indicator), and the waveform progress bar drops with them */
+.list-mode .head { height: 0; margin-bottom: calc(-1 * var(--gap)); pointer-events: none; }
+/* the contents slide up and out as a whole (making room for the search field dropping in), rather than being clipped in place */
+.list-mode .head-in { margin-top: calc(-1 * var(--head-h, 320px) - var(--head-pt)); }
+.list-mode .list-tools {
+  top: var(--top-in);
+  visibility: visible;
+  transition: top var(--spring-soft-t) var(--spring-soft) .12s, visibility 0s;
+}
+.list-mode .list { margin-top: calc(50px + var(--gap)); }
+/* the knob row does not fade out when the list expands: the "Files / collapse" button is in this row, so collapsing is tapped in the same place; the settings panel can still open as usual */
+.list-mode .list-head:not(.pinned) { display: none; }  /* the expanded list: the header normally takes no space; while analysing it is still pinned at the top */
+
+/* ---------------------------------------------------------------- notices growing out of the Dynamic Island
+   A black capsule just below the status bar. On a phone with a Dynamic Island (.from-island, set by toast.js) it rests squeezed inside the island's own
+   black area, where it cannot be seen, grows out of it downwards and is drawn back into it after a second or so; its icon and text fade in once the
+   capsule has room for them. --isx / --isy / --idy (from toast.js) are the squeeze and the lift that put it inside the island.
+   On other screens it slides down from above the top edge. */
+.island {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  top: calc(var(--safe-t) + 6px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px 0 14px;
+  border-radius: 20px;
+  background: #000;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.24px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0), inset 0 0 0 .5px rgba(255, 255, 255, 0);
+  visibility: hidden;
+  translate: -50% calc(-100% - var(--safe-t) - 12px);
+  transition: translate .3s cubic-bezier(.4, 0, 1, 1), scale .3s cubic-bezier(.4, 0, 1, 1), box-shadow .12s ease, visibility 0s .3s;
+}
+.island.no-icon { padding: 0 18px; }
+.island.no-icon svg { display: none; }
+.island.from-island { translate: -50% var(--idy, -52px); scale: var(--isx, .4) var(--isy, .7); }
+.island > * { opacity: 0; transition: opacity .1s ease; }
+.island.show {
+  visibility: visible;
+  translate: -50% 0;
+  scale: 1;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .28), inset 0 0 0 .5px rgba(255, 255, 255, .14);
+  transition: translate var(--spring-panel-t) var(--spring-panel), scale var(--spring-panel-t) var(--spring-panel), box-shadow .3s ease .2s, visibility 0s;
+}
+.island.show > * { opacity: 1; transition: opacity .22s ease .12s; }
+.island svg { width: 20px; height: 20px; flex: none; }
+.island path { fill: none; stroke: var(--tint); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* files dragged in */
+.drop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, .25);
+  pointer-events: none;
+}
+.drop .glass { --glass-r: 30px; padding: 26px 40px; font-size: 20px; font-weight: 600; letter-spacing: -0.45px; }

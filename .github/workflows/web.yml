@@ -1,0 +1,103 @@
+# Runs the tests on every push and pull request. A push to main that passes the `test` job is deployed to GitHub Pages:
+# the web player, built by app/scripts/build-web.mjs without a model. The browser tests and the bit-exact engine check run beside it
+# and do not hold the deployment back.
+# Pages must be switched on once in the repository: Settings → Pages → Source: GitHub Actions.
+# Every action is pinned to a commit; the version it corresponds to is in the comment beside it.
+name: Test and deploy the web player
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Unit tests
+        run: npm test
+      - name: The JS and wasm engines agree
+        run: npm run test:equivalence
+
+  fingerprint:
+    runs-on: macos-26        # arm64 macOS, where the baseline in test/fixtures/engine-fingerprint.json was made
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Engine output is unchanged, to the bit
+        run: npm run test:fingerprint
+
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: ffmpeg (the audio-format tests) and a Chinese font
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk
+      - name: End-to-end tests (headless Chrome)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          E2E_RETRY: 2          # the shared runners are slow and uneven: a test about timing may lose a race once
+        run: |
+          test -x "$CHROME_PATH" || { echo "::error::Chrome was not found at $CHROME_PATH"; exit 1; }
+          npm run test:e2e
+
+  build:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Build the page
+        run: node app/scripts/build-web.mjs --models=none
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: app/www
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

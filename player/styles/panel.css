@@ -1,0 +1,468 @@
+/* ---------------------------------------------------------------- quick panel (tap "Settings" or hold it and drag up: it floats up above the toolbar)
+   Position and width are set by settings-panel.js from the toolbar's position (so every screen layout lines up). --q = how far it is out (0 closed, 1 fully out; follows the finger while dragging).
+   It comes out mainly by translation and scaling; opacity only changes during the very first part, because glass refraction does not work while translucent, so it becomes opaque as soon as possible */
+.quick {
+  --q: 0;
+  --ox: 84%;
+  --top: 70vh;
+  position: fixed;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s .3s;
+  max-height: calc(var(--top) - var(--safe-t) - var(--win-t, 0px) - 16px);
+}  /* at most up to just under the status bar (and an iPad window's controls, --win-t); when it does not fit, the upper piece (settings) gets shorter and scrolls */
+.quick.open, .quick.dragging { visibility: visible; transition: none; }
+.quick.open { --q: 1; pointer-events: auto; }
+.quick > * {
+  transform-origin: var(--ox) 100%;
+  opacity: clamp(0, calc(var(--q) * 4), 1);
+  transform: translateY(calc((1 - var(--q)) * 16px)) scale(calc(.94 + .06 * var(--q)));
+  transition: transform .26s cubic-bezier(.4, 0, .6, 1), opacity .14s ease;
+}
+.quick > .quick-settings { transform: translateY(calc((1 - var(--q)) * 26px)) scale(calc(.92 + .08 * var(--q))); }  /* the upper piece travels a little further: it grows out after the formant one */
+.quick.open > * { transition: transform var(--spring-glass-t) var(--spring-glass), opacity .16s ease; }
+.quick.open > .quick-settings { transition-delay: .035s; }
+.quick.dragging > * { transition: none; }
+/* Screens with the knobs at the side (foldables, see .side-dock in dock.css): the panel slides in from the right instead of floating up from below.
+   It slides only 36px and fades in while sliding. Sliding in from beyond the panel's full width has three problems:
+   the panel sweeps over the strip on the right (knobs, the system time and signal); the first few frames are an empty piece of glass; and when closing, the translucent panel overlaps the list that is already showing */
+.side-dock .quick > *, .side-dock .quick > .quick-settings { transform: translateX(calc((1 - var(--q)) * 36px)); }
+/* Reduce Motion: the cards do not travel or grow, they appear where they stand (accessibility.css makes every transition instant) */
+@media (prefers-reduced-motion: reduce) {
+  .quick > *, .quick.open > * { transform: none; }
+}
+/* In two columns it covers the list column (.over-list, placeQuick in settings-panel.js): the whole column becomes settings; the upper piece fills it and does not shrink upwards for short sub-pages;
+   the list and search bar behind hide first (otherwise half of them would show through the gap between the two cards and above them) */
+.quick.over-list { max-height: none; }
+.quick.over-list > .quick-settings { flex: 1 1 auto; height: auto !important; }
+/* .over-wide (one column on a wide screen, placeQuick): the list stays where it is but hides the same way, since it showed on both sides of the narrower panel.
+   hide a little later (once the panel has appeared, 0.16 s): hiding at once would leave this column empty for two frames. On close the list and search bar come back immediately (the panel fades out above them) */
+.quick-over-list .list, .quick-over-list .list-tools { visibility: hidden; transition: visibility 0s .16s; }
+/* the panel grows up to the top bar (markQuickOverTop in settings-panel.js): the top bar likewise hides once the panel has appeared, and comes back immediately on close.
+   Not hidden, the top bar is wider than the panel with smaller corners, and its glass rim shows outside the panel's corners (a double frame) */
+.quick-over-top .top, .quick-over-bpm .bpm-badge { visibility: hidden; transition: visibility 0s .16s; }
+/* iOS / Safari: the glass engine puts several layers in the card (.ql-lens is the one with backdrop-filter, .ql-tint the base colour, .ql-sheen / .ql-rim highlights, .ql-content the content).
+   The card itself cannot fade in: an ancestor with opacity < 1 becomes a "backdrop root", and the inner layer's backdrop-filter then only sees the inside of the card,
+   so during the 0.16 s fade there would be no blur at all, the song titles behind clearly overlapping the settings text, and the blur would pop in once the fade ends.
+   So the card stays opaque and each layer inside fades in on its own: .ql-lens's own opacity is a true "sharp → blurred" crossfade, the base colour and highlights follow, the content slightly later */
+.webkit .quick > .glass.ql-on {
+  --qa: clamp(0, calc(var(--q) * 4), 1);
+  opacity: 1;
+  transition: transform .26s cubic-bezier(.4, 0, .6, 1), box-shadow .14s ease;
+}
+/* The shadow is written by the engine on the card itself (style.boxShadow). The card itself does not fade out, so the shadow must be removed separately, or after everything inside is gone a shadow would linger to the end.
+   no shadow at all while not open (including while dragging up), fading in once open */
+.webkit .quick:not(.open) > .glass.ql-on { box-shadow: none !important; }
+.webkit .quick > .glass.ql-on > * { opacity: var(--qa) !important; transition: opacity .14s ease; }
+.webkit .quick > .glass.ql-on > .ql-sheen, .webkit .quick > .glass.ql-on > .ql-rim {
+  opacity: calc(.82 * var(--qa)) !important;
+}
+/* Reduce Transparency (the iOS app's class, see accessibility.css): the engine hides the highlights, which the fade above would otherwise bring back */
+.reduce-transparency .quick > .glass.ql-on > .ql-sheen, .reduce-transparency .quick > .glass.ql-on > .ql-rim {
+  opacity: 0 !important;
+}
+.webkit .quick.open > .glass.ql-on {
+  transition: transform var(--spring-glass-t) var(--spring-glass), box-shadow .22s ease;
+}
+.webkit .quick.open > .glass.ql-on > * { transition: opacity .22s ease; }
+.webkit .quick.open > .glass.ql-on > .ql-content { transition: opacity .2s ease .06s; }
+.webkit .quick.dragging > .glass.ql-on, .webkit .quick.dragging > .glass.ql-on > * { transition: none; }
+/* two cards: rows of text and switches inside, with the corner radius of list cards (not concentric with the dock, which would be too round for such short cards) */
+.quick-card { --glass-r: 30px; flex: none; }
+.quick-card > .ql-content { height: auto; padding: 4px 4px 6px; }
+.quick-sound > .ql-content { padding: 4px 0 6px; }
+.quick-card:not(.ql-on) {
+  background: linear-gradient(180deg, var(--glass-sheen), transparent 40%), var(--glass-thick);
+}
+.quick-settings { flex: 0 1 auto; min-height: 200px; display: flex; flex-direction: column; overflow: hidden; }
+/* Settings has several pages. Only the current one takes space, so the card's height follows it (the first page is long and scrolls when it does not fit;
+   the metronome and EQ pages are short and the card shrinks with them); the other pages are absolutely positioned beside it and invisible.
+   Paging: the current page recedes a little to the left and fades, the new one slides in from the right */
+.quick-settings > .ql-content.pages {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.page { min-width: 0; padding: 4px 4px 6px; }
+/* confirmation dialog: a solid card (no glass: it sits above everything and must be readable at a glance), with the background dimmed */
+.confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, .38);
+}
+/* The pop-up / close animation (like a system alert): the whole layer (dimming + card + card shadow) fades in together; the card meanwhile shrinks from one size larger to normal, without rebounding.
+   Closing (.closing, added by popups.js, really hidden after 0.19 s): the whole layer fades out together, the card shrinking slightly; it cannot be tapped meanwhile.
+   It is the whole layer's opacity that fades, not the dimming and the card separately: the card has a very large shadow (60px), and fading separately would remove the dimming first
+   while half the shadow remained, leaving a grey smudge on a light background */
+.confirm { animation: confirm-fade .22s ease both; }
+.confirm-card { animation: confirm-in .34s var(--spring-glass) both; }
+.confirm.closing { pointer-events: none; animation: confirm-fade-out .18s ease both; }
+.confirm.closing .confirm-card { animation: confirm-out .18s cubic-bezier(.4, 0, 1, 1) both; }
+@keyframes confirm-fade {
+  from { opacity: 0; }
+}
+@keyframes confirm-fade-out {
+  to { opacity: 0; }
+}
+@keyframes confirm-in {
+  from { transform: scale(1.14); }
+}
+@keyframes confirm-out {
+  to { transform: scale(.95); }
+}
+.confirm-card {
+  width: min(320px, 100%);
+  padding: 20px 18px 16px;
+  border-radius: 26px;
+  background: var(--bg-elev);
+  color: var(--label);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .35);
+}
+.confirm-card p {
+  margin: 0 4px 16px;
+  font-size: calc(16px * var(--ts, 1));
+  line-height: 1.45;
+  letter-spacing: -0.2px;
+  text-align: center;
+}
+.confirm-btns { display: flex; gap: 10px; }
+.confirm-btns .btn { flex: 1; min-width: 0; margin: 0; height: 46px; padding: 0 10px; }
+/* a question with several answers (askChoice in popups.js): one button per row, Cancel last */
+.confirm-btns.stack { flex-direction: column; }
+.confirm-btns.stack .btn { flex: none; width: 100%; }
+/* the right of a row is a value that "opens a menu when tapped" (language): two small arrows up and down, like a system pull-down */
+.popup-head { text-align: left; color: var(--label); }
+.popup-chev { width: 16px !important; height: 18px !important; }
+.lang-menu { z-index: 16; transform-origin: 90% 0; }
+.lang-menu .row.opt { text-align: left; color: var(--label); }
+.page.main {
+  padding-top: 10px;  /* the first subheading should not press against the card's corner */
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  transition: translate .5s var(--ease-out), opacity .25s ease, visibility 0s;
+}
+.page.main::-webkit-scrollbar { display: none; }
+.quick-settings.more .page.main {
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 40px), transparent);
+}
+.page.sub {
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  translate: 100% 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: translate .5s var(--ease-out), opacity .25s ease, visibility 0s .5s;
+}
+.pages:not([data-page="main"]) .page.main {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  max-height: 100%;
+  translate: -30% 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: translate .5s var(--ease-out), opacity .2s ease, visibility 0s .5s;
+}
+.pages[data-page="eq"] #pageEq,
+.pages[data-page="metro"] #pageMetro,
+.pages[data-page="pitch"] #pagePitch,
+.pages[data-page="comp"] #pageComp,
+.pages[data-page="keys"] #pageKeys,
+.pages[data-page="licenses"] #pageLicenses,
+.pages[data-page="models"] #pageModels,
+.pages[data-page="log"] #pageLog {
+  position: relative;
+  translate: 0 0;
+  opacity: 1;
+  visibility: visible;
+  transition: translate .5s var(--ease-out), opacity .25s ease, visibility 0s;
+}
+/* The height transition uses an ease-in-out curve: during the first frame or two of paging the browser is busy laying out the new page, and with a curve that "starts fast" the dropped frames would be exactly the ones that move most */
+/* Only during paging (.resizing, added by settings-panel.js) does the transition switch to height: normally this piece transitions the translation and opacity of "floating up / back".
+   If this rule were always active it would override those two, and on iPhone the upper piece would appear without animation when "Settings" is tapped */
+.webkit .quick-settings.resizing { transition: height .4s cubic-bezier(.4, 0, .2, 1); }
+.webkit .quick.open > .quick-settings.glass.resizing { transition: height .4s cubic-bezier(.4, 0, .2, 1); }  /* the same rule, overriding the transitions of the "CSS glass" rules above */
+/* when a sub-page is taller than the card allows (Models page: with many models it exceeds the screen): the title bar stays, the content below scrolls */
+.page.sub { min-height: 0; max-height: 100%; }
+.page.sub > .page-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.page.sub > .page-body > * { flex-shrink: 0; }  /* when it does not fit it scrolls, rather than squashing the groups */
+.page-body { display: flex; flex-direction: column; }
+.page-body::-webkit-scrollbar { display: none; }
+.nav-val path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+/* rows that can be entered (EQ, metronome): the large left part goes in to fine-tune, the right is a switch directly */
+.quick-card .row.split { padding: 0 16px 0 0; gap: 10px; }
+.nav-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 7px 0 7px 16px;
+  text-align: left;
+  font-size: calc(17px * var(--ts, 1));
+  color: var(--label);
+}
+/* tapping a row: the row's background lights up and fades back (the iOS 26 list press feedback), rather than the row's text fading */
+.row, .dl-main { transition: background-color .35s ease; }
+.row:has(> .nav-main:active), .row.action:active, .row.popup-head:active, .dl-main:active { transition-duration: .06s; }
+.row:has(> .nav-main:active), .row.popup-head:active, .dl-main:active { background: var(--fill); }  /* action rows: controls.css */
+.nav-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--label2);
+  font-size: calc(17px * var(--ts, 1));
+}
+.nav-val svg { width: 18px; height: 18px; color: var(--label3); }
+/* slider rows with a subheading (balance): heading above, slider below */
+.cap { font-size: calc(17px * var(--ts, 1)); }
+/* a row that only "goes in", with no switch on the right */
+.quick-card .row.split.solo { padding-right: 12px; }
+.seg.tight button { min-width: 46px; padding: 0 10px; }
+/* a row with a segmented control on a very narrow window (320 pt: iPhone SE 1st gen, a narrow iPad split-view window): a short label keeps its whole width
+   (Chinese otherwise breaks after every character, one character per line) and the control moves under it, to the right, when both do not fit */
+.row:has(> .seg) { flex-wrap: wrap; row-gap: 6px; }
+.row:has(> .seg) > span:first-child:not(:has(small)) { flex: 1 0 auto; }
+.row:has(> .seg) > .seg { margin-left: auto; }
+.seg button { white-space: nowrap; }
+/* the small stepper at the right of a row: − value +, or ‹ › */
+.stepper-mini { display: inline-flex; align-items: center; gap: 6px; }
+.stepper-mini b {
+  min-width: 48px;
+  text-align: center;
+  font: 600 17px var(--font-rounded);
+  font-variant-numeric: tabular-nums;
+}
+.stepper-mini .step { width: 38px; height: 38px; background: var(--fill3); }
+.step:disabled { opacity: .35; pointer-events: none; }
+/* the detailed-mode warning: like the explanation blocks in system settings, with the same neutral background and radius as the neighbouring groups (not tinted all over),
+   a solid orange warning icon on the left, a one-line heading (body colour), and smaller explanatory text below (secondary colour) */
+.warn-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 4px 8px 8px;
+  padding: 12px 14px 12px 12px;
+  border-radius: 22px;
+  background: var(--fill3);
+}
+.wn-icon { flex: none; width: 24px; height: 24px; margin-top: -1px; }
+.wn-icon .tri { fill: var(--tint2); }
+.wn-icon .mark { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
+.wn-text { min-width: 0; }
+.wn-text b {
+  display: block;
+  font-size: calc(15px * var(--ts, 1));
+  font-weight: 600;
+  letter-spacing: -0.24px;
+  line-height: 1.3;
+  color: var(--label);
+}
+.wn-text span {
+  display: block;
+  margin-top: 2px;
+  font-size: calc(13px * var(--ts, 1));
+  line-height: 1.38;
+  letter-spacing: -0.08px;
+  color: var(--label2);
+}
+.chips.off .chip[aria-pressed="true"] { background: var(--fill); color: var(--label); }
+#pageComp .chips { padding-top: 4px; }
+.metro-info {
+  padding: 2px 16px 10px;
+  font-size: calc(13px * var(--ts, 1));
+  letter-spacing: -0.08px;
+  color: var(--label2);
+}
+.btn.tap-first {
+  min-width: 0;
+  width: auto;
+  height: 64px;
+  margin: 0 12px 8px;
+  border-radius: 22px;
+  font-size: 20px;
+  letter-spacing: -0.45px;
+  color: var(--on-tint);
+  background: var(--tint);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 6px 18px color-mix(in srgb, var(--tint) 30%, transparent);
+}
+/* the EQ page: does not scroll (the vertical sliders need to be dragged up and down), the sliders take up the extra height */
+.eq-page { touch-action: none; padding: 4px 8px 0; }
+.eq-page .bar-slider.vertical { height: 168px; }
+.eq-page > .row.action { padding-left: 8px; }
+.quick-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: calc(13px * var(--ts, 1));
+  letter-spacing: -0.08px;
+  color: var(--label2);
+  padding: 8px 16px 2px;
+}
+.row + .quick-title { margin-top: 4px; }
+.quick-card .row { min-height: 44px; padding: 7px 16px; }
+/* settings groups: each on a rounded card (like the grouped lists in iOS Settings), thin separators between rows within a group, subheadings between groups */
+/* radius 22: the outer panel is 30 and the groups sit 8 from its edge, concentric inside and out (30 − 8) */
+.group { margin: 0 8px 4px; border-radius: 22px; background: var(--fill3); overflow: hidden; }
+.group > .row + .row::before { left: 16px; }
+.page-body > .group { margin-top: 4px; }
+.page-body > .group:first-child { margin-top: 0; }
+/* the "Keyboard Shortcuts" row: only where there is a mouse (and so, most likely, a keyboard) */
+.kbd-only { display: none !important; }
+@media (hover: hover) and (pointer: fine) {
+  .kbd-only { display: flex !important; }
+}
+
+/* the version and build line at the end of settings */
+.build-info {
+  margin: 10px 0 2px;
+  text-align: center;
+  font-size: calc(12px * var(--ts, 1));
+  color: var(--label3);
+  font-variant-numeric: tabular-nums;
+}
+/* debug rows: hidden in release builds; only present with ?debug=1 in the URL (test builds), see diag-page.js */
+.debug-only { display: none !important; }
+.debug-build .debug-only { display: flex !important; }
+/* the open-source licences page: software name and copyright notice on top, a scrollable block with the full licence text below */
+.license {
+  padding: 2px 16px 8px;
+  font-size: calc(13px * var(--ts, 1));
+  line-height: 1.4;
+  letter-spacing: -0.08px;
+  color: var(--label2);
+}
+.license p { margin: 0 0 8px; }
+.license-item { display: flex; flex-direction: column; gap: 1px; }
+.license-item b { font-weight: 600; color: var(--label); }
+.license-text {
+  max-height: 19vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px 2px;
+  border-radius: 14px;
+  background: var(--fill3);
+  font-size: calc(12px * var(--ts, 1));
+  scrollbar-width: none;
+}
+.license-text::-webkit-scrollbar { display: none; }
+/* the two long texts: collapsed sections whose file is fetched when opened */
+.license-file { margin: 0 0 8px; }
+.license-file summary { padding: 4px 0 6px; color: var(--tint); font-weight: 600; cursor: pointer; }
+pre.license-text {
+  margin: 0;
+  max-height: 38vh;
+  padding-bottom: 10px;
+  font: inherit;
+  font-size: calc(11px * var(--ts, 1));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* diagnostic log: small monospaced text, scrolling by itself (newest at the bottom) */
+.log-text {
+  margin: 0 8px 10px;  /* inset like the groups of rows below it (.group) */
+  max-height: 38vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--fill3);
+  font: 11px / 1.45 ui-monospace, Menlo, monospace;
+  color: var(--label);
+  white-space: pre-wrap;
+  word-break: break-all;
+  -webkit-user-select: text;
+  user-select: text;
+  scrollbar-width: none;
+}
+.log-text::-webkit-scrollbar { display: none; }
+.log-text:empty::before { content: "—"; color: var(--label3); }
+/* sub-page navigation bar: "‹ Settings" at the top left (system blue), title centred. Swiping right from the left screen edge also goes back */
+.nav-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -4px 0 4px;
+  padding: 0 4px;
+}
+.nav-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  height: 44px;
+  padding: 0 10px 0 2px;
+  color: var(--tint);
+  font-size: calc(17px * var(--ts, 1));
+  letter-spacing: -0.4px;
+  position: relative;
+  z-index: 1;
+}
+.nav-back svg { width: 26px; height: 26px; margin-right: -2px; }
+.nav-back path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.nav-back:active { opacity: .45; }
+.nav-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: calc(17px * var(--ts, 1));
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  pointer-events: none;
+  padding: 0 96px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the title does not fit: the back button keeps only its arrow (the text hides, screen readers still read the aria-label), and the title keeps 44 clear on each side (measured by settings-panel.js's fitNavTitle) */
+.nav-bar.tight .nav-back span { display: none; }
+.nav-bar.tight .nav-title { padding: 0 44px; }
+/* swiping back from the edge: both pages visible, positioned by the finger (settings-panel.js writes --swipe, 0..1) */
+.quick-settings .page.sub { touch-action: pan-y; }  /* horizontal drags (edge back) are ours, vertical ones scroll as usual */
+.pages.swiping .page { transition: none !important; }
+.pages.swiping .page.main {
+  visibility: visible !important;
+  opacity: calc(.3 + .7 * var(--swipe, 0)) !important;
+  translate: calc(-30% * (1 - var(--swipe, 0))) 0 !important;
+}
+.pages.swiping .page.sub:not([inert]) {
+  translate: calc(100% * var(--swipe, 0)) 0 !important;
+  background: var(--glass-thick);
+  border-radius: inherit;
+  box-shadow: -10px 0 28px rgba(0, 0, 0, calc(.22 * (1 - var(--swipe, 0))));
+}  /* while swiping the page on top is opaque (like iOS), with a faint shadow on its left */
+.page.sub .page-body { padding-bottom: 8px; }

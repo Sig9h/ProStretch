@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name" translatable="false">ProStretch</string>
+    <string name="title_activity_main" translatable="false">ProStretch</string>
+    <!-- the playback notification -->
+    <string name="playback_channel">Playback</string>
+    <string name="media_prev">Previous</string>
+    <string name="media_play">Play</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_next">Next</string>
+    <!-- messages from the native plugin (ProStretchFolderPlugin.java); they reach the page's status line, and player/platform/i18n.js lists the same texts -->
+    <string name="err_cancelled">Cancelled</string>
+    <string name="err_folder_gone">The last folder can no longer be found</string>
+    <string name="err_no_remembered_folder">No remembered folder</string>
+    <string name="err_folder_not_found">Folder not found</string>
+    <string name="err_read_folder">Unable to read this folder: %1$s</string>
+    <string name="err_cannot_open">Cannot open</string>
+    <string name="err_read_library">Unable to read the library file: %1$s</string>
+    <string name="err_no_open_folder">No folder is open</string>
+    <string name="err_folder_changed">The folder has changed</string>
+    <string name="err_no_content">No content</string>
+    <string name="err_create_file">Cannot create the file</string>
+    <string name="err_write_denied">No permission to write to this folder</string>
+    <string name="err_write_library">Unable to write the library file: %1$s</string>
+    <string name="err_read_file">Unable to read this file: %1$s</string>
+    <string name="err_write_temp">Unable to write a temporary file: %1$s</string>
+    <string name="err_no_save">No save in progress</string>
+    <string name="err_write">Unable to write: %1$s</string>
+    <string name="err_open_save_location">Cannot open the save location</string>
+    <string name="err_save_failed">Could not save: %1$s</string>
+</resources>

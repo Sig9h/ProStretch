@@ -1,0 +1,135 @@
+/* ---------------------------------------------------------------- export panel (long-press a song): a slab of thick glass rising from the bottom */
+.sheet-back { position: fixed; inset: 0; z-index: 12; background: rgba(0, 0, 0, .3); }
+.export {
+  --glass-r: 34px;
+  position: fixed;
+  z-index: 13;
+  left: calc(var(--safe-l) + 8px);
+  right: calc(var(--safe-r) + 8px);
+  max-width: 560px;
+  margin: 0 auto;
+  max-height: calc(100dvh - var(--safe-t) - 16px);
+  display: flex;
+  flex-direction: column;
+  bottom: calc(-100dvh - 60px);
+  visibility: hidden;
+  transition: bottom .3s cubic-bezier(.4, 0, 1, 1), visibility 0s .3s;
+}
+/* popping up: animates bottom (not transform, which stops glass from being drawn on iOS), with a spring curve that overshoots and settles back */
+.export.open { bottom: 8px; visibility: visible; transition: bottom .7s var(--spring-sheet), visibility 0s; }
+/* phones with rounded screens: the panel sits 8px from the screen bottom, and its two bottom corners follow the screen's radius; with its own smaller radius
+   a ragged gap would show in the corners, or the screen's large corners would clip the panel's small ones.
+   The glass engine writes --glass-r directly into the element's style, so only !important can override the radius here */
+.export {
+  --sheet-rb: max(var(--glass-r), var(--screen-r));  /* the screen radius is measured by the system / looked up by model (see --screen-r in tokens.css); on screens with small radii like iPad it stays the panel's own radius */
+  border-bottom-left-radius: var(--sheet-rb) !important;
+  border-bottom-right-radius: var(--sheet-rb) !important;
+}
+/* Android reports the screen's real corner radius (a circle, WindowInsets.getRoundedCorner): concentric 8px inside it is that radius − 8.
+   Without rounded screens (desktop browsers) --screen-r is 0 and the panel keeps its own radius */
+:root:not(.webkit) .export { --sheet-rb: max(var(--glass-r), calc(var(--screen-r) - 8px)); }
+/* The glass engine gives every layer inside (blur, tint, highlight, outline, content) the same --glass-r: changing only the card's two bottom corners is not enough, as the inner layers keep small corners,
+   looking like "a small rounded corner inside the screen's large one". Make every layer follow the card's radius */
+.export.ql-on > * { border-radius: inherit !important; }
+.export:not(.ql-on) {
+  background: linear-gradient(180deg, var(--glass-sheen), transparent 30%), var(--glass-thick);
+  box-shadow: var(--glass-shadow);
+}
+.export > .ql-content {
+  min-height: 0;
+  height: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 16px max(16px, var(--safe-b));
+  border-radius: inherit;
+  scrollbar-width: none;
+}
+.export > .ql-content::-webkit-scrollbar { display: none; }
+.ex-head { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin: 0 -6px; }
+.ex-head h2 { margin: 0; font-size: calc(17px * var(--ts, 1)); font-weight: 600; }
+.text-btn.plain { color: var(--label); font-weight: 400; }
+.ex-song { display: flex; align-items: center; gap: 12px; padding: 4px 2px 12px; }
+.ex-range {
+  position: relative;
+  height: 72px;
+  margin-top: 12px;
+  border-radius: 16px;
+  background: var(--fill3);
+  touch-action: none;
+  cursor: ew-resize;
+  overflow: hidden;
+}
+.ex-range canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ex-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  background: var(--tint);
+  pointer-events: none;
+}
+.ex-handle::after {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  width: 14px;
+  height: 26px;
+  margin-top: -13px;
+  border-radius: 7px;
+  background: var(--tint);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+}
+.ex-cursor {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--label);
+  pointer-events: none;
+}
+.ex-times {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 4px 0;
+  font-size: calc(13px * var(--ts, 1));
+  letter-spacing: -0.08px;
+  color: var(--label2);
+  font-variant-numeric: tabular-nums;
+}
+.ex-params { display: flex; flex-direction: column; gap: 8px; }
+.ex-params > .bar-slider { flex: none; }
+.ex-eq-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 4px 0;
+  font-size: calc(17px * var(--ts, 1));
+}
+.ex-eq-head > span:first-child { flex: 1; }
+.ex-foot .text-btn { align-self: center; font-weight: 400; }
+.ex-foot { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; }
+.ex-foot .btn { min-width: 0; width: 100%; margin: 0; }
+.ex-progress { height: 6px; border-radius: 3px; background: var(--fill2); overflow: hidden; }
+.ex-progress i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 3px;
+  background: var(--tint);
+  transition: width .2s ease;
+}
+.ex-note {
+  min-height: 18px;
+  font-size: calc(13px * var(--ts, 1));
+  letter-spacing: -0.08px;
+  color: var(--label2);
+  text-align: center;
+}
+.ex-note.warn { color: var(--tint2); }
+.export.busy .ex-params, .export.busy .ex-range { opacity: .5; pointer-events: none; }

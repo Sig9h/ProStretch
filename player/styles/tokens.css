@@ -1,0 +1,214 @@
+/* ---------------------------------------------------------------- system colours (light) */
+:root {
+  --label: #000000;
+  --label2: rgba(60, 60, 67, .6);
+  --label3: rgba(60, 60, 67, .3);
+  --sep: rgba(60, 60, 67, .22);
+  --fill: rgba(120, 120, 128, .2);
+  --fill2: rgba(120, 120, 128, .16);
+  --fill3: rgba(118, 118, 128, .12);
+  --bg: #f6f6fa;
+  --bg-elev: #ffffff;
+  /* The tint (tappable text, selections, knob and slider values) is system blue, not red: red is reserved for destructive actions (--red) and errors,
+     otherwise ordinary actions like "Reset" and "Tap Tempo" would all look like warnings. The scrolling waveform's red is set separately (--scope-core) and does not come from here. */
+  --tint: #007aff;
+  --tint2: #ff9500;
+  --green: #34c759;
+  --red: #ff3b30;
+  --on-tint: #ffffff;
+  /* CSS glass (the fallback when the engine is not loaded) */
+  --glass: rgba(255, 255, 255, .68);
+  --glass-thick: rgba(246, 246, 250, .88);
+  --glass-edge: rgba(255, 255, 255, .85);
+  --glass-rim: rgba(0, 0, 0, .06);
+  --glass-sheen: rgba(255, 255, 255, .55);
+  /* Button rims (the Liquid Glass way: not a solid outline but a very thin highlight, bright along the top edge and slightly dark along the bottom, like the bevel of a thin sheet of glass):
+     --btn-rim for ordinary grey buttons, --btn-rim-on for selected / primary blue buttons */
+  --btn-rim: inset 0 0 0 .6px rgba(255, 255, 255, .7), inset 0 1px 0 0 rgba(255, 255, 255, .55), inset 0 -.6px 0 0 rgba(0, 0, 0, .05), 0 .5px 1.5px rgba(0, 0, 0, .05);
+  --btn-rim-on: inset 0 0 0 .6px rgba(255, 255, 255, .28), inset 0 1px 0 0 rgba(255, 255, 255, .38), inset 0 -.6px 0 0 rgba(0, 0, 0, .1), 0 1px 3px color-mix(in srgb, var(--tint) 30%, transparent);
+  --glass-shadow: 0 8px 30px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .05);
+  --content-card: rgba(255, 255, 255, .7);
+  --list-card: rgba(255, 255, 255, .66);
+  --pill-mat: rgba(255, 255, 255, .8);
+  --scroll-thumb: rgba(60, 60, 67, .38);
+  /* the layer over the cover colours (thin at the top, solid further down): a slightly cool near-white, not the system grey #f2f2f7, since grey over pale colours makes the lower half look grey and dirty */
+  --veil-top: rgba(247, 247, 251, .18);
+  --veil-bottom: rgba(247, 247, 251, .78);
+  --wave-sheen: #ffffff;
+  --wave-halo: var(--tint);
+  --wave-played: var(--tint);
+  --wave-rest: rgba(60, 60, 67, .24);
+  --wave-lens-rest: rgba(60, 60, 67, .5);
+  --wave-head: #1c1c1e;
+  --loupe-bg: rgba(255, 255, 255, .86);
+  /* the colour wave drawn in 2D (widgets/aurora.js, shown where the flowing wave cannot start WebGL): indigo, purple and pink, neighbouring colours (the same family as the theme colours, no contrasting teal or green), blended along the shape in linear light;
+     the centre line is a deeper indigo on light backgrounds */
+  --aurora-1: #5856d6;
+  --aurora-2: #af52de;
+  --aurora-3: #ff2d55;
+  --aurora-line: rgba(88, 86, 214, .5);
+  --aurora-core: #ffffff;
+  --aurora-glow: .26;
+  --scope-core: #ff2d55;
+  --scope-edge: rgba(255, 45, 85, .2);
+  --scope-dot: rgba(60, 60, 67, .55);  /* the scrolling waveform: the most solid red at the centre line, fading upwards and downwards; beat marks */
+  --scrub-h: 44px;
+  --switch-off: rgba(120, 120, 128, .2);
+  --seg-on: #ffffff;
+  --sheen-a: .45;  /* how bright the highlight on the knobs and the settings button is (much weaker in dark mode, or the whole dial turns white) */
+  --knob-face: rgba(255, 255, 255, .7);
+  /* Safe areas: normally the browser's env(). In the iOS app, on the first launch after reinstalling, WebKit sometimes keeps reporting 0 (the top bar slips under the status bar),
+     so in the app the native side is asked again (--native-*, written by shell.js), and the larger of the two is used */
+  --safe-t: max(env(safe-area-inset-top, 0px), var(--native-t, 0px));
+  --safe-b: max(env(safe-area-inset-bottom, 0px), var(--native-b, 0px));
+  --safe-l: max(env(safe-area-inset-left, 0px), var(--native-l, 0px));
+  --safe-r: max(env(safe-area-inset-right, 0px), var(--native-r, 0px));
+  /* How far the top row (top bar, the full-screen list's search bar) sits from the top of the screen. Normally = top safe area + 8.
+     Some screens have large rounded corners but no top safe area (foldables: the system status bar is in a strip on the right): with only 8, the top bar's top-left corner would press against the screen's rounded corner.
+     Such screens get at least 16 (the same as the side margins, so the corner looks even); screens with small or square corners (web pages, tablet windows) keep 8 */
+  --top-in: max(calc(var(--safe-t) + 8px), min(16px, calc(var(--screen-r) * .3)));
+  --gap: 10px;
+  --pad: 12px;
+  --knob: 68px;
+  /* the content's left alignment line: covers, list thumbnails, the big BPM number and the list header text all start --edge from the screen edge */
+  --edge: calc(var(--pad) + 8px);
+  /* distance of the two bottom pieces of glass from the left and right screen edges (the system's standard margin) */
+  --dock-in: 16px;
+  /* Dock radius = screen radius − margin (concentric). iPhone screen radii are looked up by model by shell.js and written into --screen-r;
+     other devices cannot read it, so guess "bottom safe area > 12px means an all-screen device with a radius of about 56px". The dock must be at least twice its radius tall, or the radius gets squeezed and is no longer concentric with the screen */
+  --screen-r: clamp(0px, calc((var(--safe-b) - 12px) * 100), 56px);
+  --dock-r: max(32px, calc(var(--screen-r) - var(--dock-in)));
+  --toolbar-h: 84px;
+  --bar-h: 52px;
+  --stack-gap: 8px;
+  /* Following Apple's Liquid Glass guidelines: only two pieces of glass at the bottom, both --dock-in from the left and right screen edges.
+     The lower one is the "player" (.deck): the waveform progress bar and playback controls in one piece of glass;
+       it hugs the screen's two bottom corners, equally far from left, right and bottom, with a radius --dock-r concentric with the screen's.
+     The upper one is the knob row (.bottom, capsule-shaped). The knobs are away from the bottom edge and corners, leaving room to drag down-left; in the full-screen list it fades out while the player stays.
+     --under = the height from the bottom of the screen to the top edge of the upper piece (the list fades out below this and cannot be tapped there) */
+  /* the player's distance from the screen bottom: at least --dock-in, so on screens without a home indicator (iPhone SE, tablets, web pages) it is as far from the bottom as from the sides */
+  --bar-b: max(var(--dock-in), calc(var(--safe-b) - 18px));
+  /* How far the buttons in the player's two bottom corners (play mode, settings) sit from the player's edge: computed from the radius, not hard-coded.
+     The buttons are 40-high capsules (radius 20), while the player's radius --dock-r is much larger (39–46 on all-screen iPhones): with only 10 from the edge,
+     the gap at the side and below would be 10 each but only 5 diagonally towards the corner, looking jammed into the corner and out of line with the radius. The gap is 0.7 × (player radius − 20):
+     the diagonal gap is 80% of the side gap, which looks concentric; devices with small radii (tablet windows, web pages) keep 10, at most 18.
+     the screen radius is measured by the system (iOS 26+, see shell.js) or looked up by model, and follows when it changes (rotation, split screen) */
+  --corner-gap: clamp(10px, calc((var(--dock-r) - 20px) * .7), 18px);
+  --deck-pb: max(6px, calc(var(--corner-gap) - 6px));  /* the capsule leaves 6 above and below in its 52-high row: the gap below = this + 6 = --corner-gap */
+  --deck-pt: var(--deck-pb);  /* the waveform bar has no frame of its own: as much room above it as below the buttons' row */
+  --deck-h: calc(var(--deck-pt) + var(--scrub-h) + var(--bar-h) + var(--deck-pb));
+  --scrub-b: calc(var(--bar-b) + var(--deck-pb) + var(--bar-h));
+  --knobs-b: calc(var(--bar-b) + var(--deck-h) + var(--stack-gap));
+  --under: calc(var(--knobs-b) + var(--toolbar-h));
+  --ease-out: cubic-bezier(.3, .9, .3, 1);
+  --spring-sheet: cubic-bezier(.3, 1.4, .5, 1);
+  /* Springs: a real damped spring curve (CSS linear()). --spring overshoots about 27% and rebounds once, for buttons, switches, knobs and the loupe;
+     --spring-soft overshoots about 13%, for large things like panels. The values here are overshooting béziers for browsers without linear();
+     the @supports block below replaces them with the spring curves */
+  --spring: cubic-bezier(.3, 1.8, .5, 1);
+  --spring-soft: cubic-bezier(.3, 1.35, .5, 1);
+  --spring-t: .55s;
+  --spring-soft-t: .6s;
+  /* large panels (settings): they travel far, so the overshoot ratio must be tiny or the gap underneath shows */
+  --spring-panel: cubic-bezier(.25, 1.08, .4, 1);
+  --spring-panel-t: .55s;
+  /* for panels and menus appearing: a nearly critically damped spring (about 1% overshoot), "growing out steadily" like the system's Liquid Glass menus, without bouncing */
+  --spring-glass: cubic-bezier(.22, 1, .36, 1);
+  --spring-glass-t: .42s;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-rounded: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+  color-scheme: light dark;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring-glass: linear(0, 0.0163, 0.0586, 0.1187, 0.19, 0.2672, 0.3464, 0.4247, 0.4997, 0.5702, 0.635, 0.6938, 0.7464, 0.7927, 0.833, 0.8677, 0.8972, 0.9219, 0.9425, 0.9593, 0.9729, 0.9837, 0.9921, 0.9985, 1.0032, 1.0066, 1.0089, 1.0102, 1.0109, 1.0111, 1.0109, 1.0104, 1.0097, 1.0089, 1.008, 1.0072, 1.0063, 1.0055, 1.0047, 1.004, 1);
+    --spring-sheet: linear(0, 0.0251, 0.0893, 0.1782, 0.2805, 0.3873, 0.4923, 0.5911, 0.6806, 0.7595, 0.8269, 0.883, 0.9285, 0.9641, 0.9912, 1.0108, 1.0242, 1.0326, 1.037, 1.0384, 1.0376, 1.0352, 1.0318, 1.0279, 1.0238, 1.0197, 1.0159, 1.0125, 1.0094, 1.0068, 1.0046, 1.0028, 1.0015, 1.0004, 0.9996, 0.9991, 0.9988, 0.9986, 0.9985, 0.9986, 1);
+    --spring: linear(0, 0.0278, 0.1032, 0.2142, 0.3487, 0.4956, 0.6448, 0.788, 0.9184, 1.0311, 1.1232, 1.193, 1.2407, 1.2673, 1.2751, 1.2667, 1.2454, 1.2144, 1.1772, 1.1367, 1.0957, 1.0564, 1.0208, 0.99, 0.965, 0.9461, 0.9333, 0.9262, 0.9243, 0.9268, 0.9329, 0.9415, 0.9518, 0.963, 0.9742, 0.985, 0.9947, 1.0031, 1.0099, 1.015, 1);
+    --spring-panel: linear(0, 0.0265, 0.093, 0.1836, 0.286, 0.3913, 0.4935, 0.5884, 0.6736, 0.748, 0.8112, 0.8637, 0.9063, 0.9401, 0.966, 0.9854, 0.9994, 1.0089, 1.015, 1.0184, 1.0198, 1.0198, 1.0187, 1.0171, 1.0152, 1.0131, 1.011, 1.009, 1.0072, 1.0057, 1.0043, 1.0032, 1);
+    --spring-soft: linear(0, 0.0193, 0.0712, 0.1473, 0.2398, 0.3419, 0.448, 0.5533, 0.6541, 0.7474, 0.8314, 0.9047, 0.9669, 1.0178, 1.0577, 1.0875, 1.1081, 1.1204, 1.1258, 1.1255, 1.1205, 1.1121, 1.1012, 1.0887, 1.0754, 1.062, 1.049, 1.0367, 1.0256, 1.0158, 1.0073, 1.0003, 0.9947, 0.9904, 0.9873, 0.9853, 0.9843, 0.9841, 0.9845, 0.9853, 1);
+  }
+}
+/* ---------------------------------------------------------------- system colours (dark)
+   dark / light follows <html data-theme> (written by theme-boot.js from the Appearance setting: auto = follow the system), not the system directly */
+:root[data-theme="dark"] {
+  --label: #ffffff;
+  --label2: rgba(235, 235, 245, .62);
+  --label3: rgba(235, 235, 245, .32);
+  --sep: rgba(235, 235, 245, .12);
+  --fill: rgba(120, 120, 128, .36);
+  --fill2: rgba(120, 120, 128, .32);
+  --fill3: rgba(118, 118, 128, .24);
+  --bg: #000000;
+  --bg-elev: #1c1c1e;
+  --tint: #0a84ff;
+  --tint2: #ff9f0a;
+  --green: #30d158;
+  --red: #ff453a;
+  --seg-on: rgba(255, 255, 255, .26);
+  --sheen-a: .1;
+  --glass: rgba(40, 40, 46, .62);
+  --glass-thick: rgba(30, 30, 34, .88);
+  --glass-edge: rgba(255, 255, 255, .28);
+  --glass-rim: rgba(255, 255, 255, .1);
+  --glass-sheen: rgba(255, 255, 255, .07);
+  --btn-rim: inset 0 0 0 .6px rgba(255, 255, 255, .13), inset 0 1px 0 0 rgba(255, 255, 255, .14), inset 0 -.6px 0 0 rgba(0, 0, 0, .25);
+  --btn-rim-on: inset 0 0 0 .6px rgba(255, 255, 255, .22), inset 0 1px 0 0 rgba(255, 255, 255, .3), inset 0 -.6px 0 0 rgba(0, 0, 0, .2), 0 1px 4px color-mix(in srgb, var(--tint) 35%, transparent);
+  --glass-shadow: 0 10px 40px rgba(0, 0, 0, .38), 0 1px 3px rgba(0, 0, 0, .3);
+  --content-card: rgba(255, 255, 255, .1);
+  --list-card: rgba(20, 20, 22, .62);
+  --pill-mat: rgba(44, 44, 48, .8);
+  --scroll-thumb: rgba(235, 235, 245, .36);
+  --veil-top: rgba(0, 0, 0, .28);
+  --veil-bottom: rgba(0, 0, 0, .74);
+  --wave-sheen: #ffffff;
+  --wave-halo: #ffffff;
+  --wave-rest: rgba(235, 235, 245, .26);
+  --wave-lens-rest: rgba(235, 235, 245, .55);
+  --wave-head: #ffffff;
+  --loupe-bg: rgba(28, 28, 32, .88);
+  /* dark mode: the centre line is a bluish white, with a slightly stronger glow (only a soft rim at the edge, not a haze) */
+  --aurora-1: #7d7aff;
+  --aurora-2: #da8fff;
+  --aurora-3: #ff6482;
+  --aurora-line: rgba(218, 214, 255, .9);
+  --aurora-glow: .4;
+  --scope-core: #ff375f;
+  --scope-edge: rgba(255, 55, 95, .24);
+  --scope-dot: rgba(235, 235, 245, .6);
+  --switch-off: rgba(120, 120, 128, .32);
+  --knob-face: rgba(255, 255, 255, .09);
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }  /* some elements set their own display, and hidden does not work without this rule */
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--label);
+  font: calc(17px * var(--ts, 1))/1.29 var(--font);
+  letter-spacing: -0.43px;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+/* This is an app-like interface: text cannot be selected, and a long press does not bring up the system "Copy / Look Up"; only input fields allow selection */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea { -webkit-user-select: text; user-select: text; }
+button {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+button:disabled { opacity: .38; pointer-events: none; }
+svg { display: block; }
+:focus { outline: none; }
+/* Focus ring: only drawn when really tabbing through controls one by one (shell.js adds .tabbing to <html>).
+   Not drawn when controlling playback with shortcuts like space and the arrow keys; otherwise the last button clicked would keep a ring around it */
+:focus-visible { outline: none; }
+.tabbing :focus-visible { outline: 3px solid color-mix(in srgb, var(--tint) 70%, transparent); outline-offset: 2px; }

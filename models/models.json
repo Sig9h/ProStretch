@@ -1,0 +1,54 @@
+{
+ "format": "prostretch-models",
+ "version": 1,
+ "name": "Example source",
+ "models": [
+  {
+   "id": "scnet-tran",
+   "name": "SCNet-Tran",
+   "version": "1",
+   "family": "scnet",
+   "stems": [
+    "drums",
+    "bass",
+    "other",
+    "vocals"
+   ],
+   "sampleRate": 44100,
+   "chunk": 132300,
+   "nfft": 4096,
+   "hop": 1024,
+   "url": "scnet-tran.onnx",
+   "size": 47508076,
+   "sha256": "0eb82c962cf6fc4dacf8eb2d05f6e88153d9561fc3168568f123dada6dc496da",
+   "license": "MIT",
+   "licenseUrl": "https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/main/LICENSE",
+   "author": "ZFTurbo",
+   "trainedOn": "MUSDB18-HQ",
+   "note": "No recurrent layers: runs fully on the GPU where WebGPU is available",
+   "source": "ZFTurbo/Music-Source-Separation-Training release v1.0.14, model_scnet_tran_sdr_8.9272.ckpt",
+   "coreml": {
+    "files": [
+     {
+      "path": "Data/com.apple.CoreML/model.mlmodel",
+      "url": "scnet-tran.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+      "size": 530671,
+      "sha256": "768314c25927156287f343290a67530d7b38d2f3ea3db8c84071146d04f98731"
+     },
+     {
+      "path": "Data/com.apple.CoreML/weights/weight.bin",
+      "url": "scnet-tran.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+      "size": 41824576,
+      "sha256": "16869c021b28b07dd0f481d6bb799c0655bb91fe628b76a904ecad881bd9844a"
+     },
+     {
+      "path": "Manifest.json",
+      "url": "scnet-tran.mlpackage/Manifest.json",
+      "size": 617,
+      "sha256": "d938be64f23ac3b841ed71adf14a84916f5ef1e078efbe04b605031b3953ba62"
+     }
+    ]
+   }
+  }
+ ]
+}

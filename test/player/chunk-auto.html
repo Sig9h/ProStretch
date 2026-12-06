@@ -1,0 +1,54 @@
+<!doctype html><meta charset="utf-8"><title>chunk test</title>
+<pre id="out" style="font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap">running…</pre>
+<script type="module">
+// chunk-auto.html — a self-running chunked-decoding test page (for "is it right in other browsers" and "how much memory does it use").
+// A manual tool, not part of any test run: start the development server (npm run serve) and open /test/player/chunk-auto.html?run=… in the browser to be checked
+// (a phone on the same network works too). The headless-Chrome part of this is covered by e2e/12-formats.spec.mjs; this page is for the browsers that suite cannot drive.
+// The files it reads are in test/tmp-chunk/, which is not in the repository: chunk-compare.js lists the names and how to make them.
+//   ?run=compat[&files=a,b]          compare every format (or the files named) with whole-file decoding
+//   ?run=mem&mode=whole|chunk&file=x keep a whole-file decode in memory / read in chunks from start to end (as export does), then stop, waiting for this process's memory to be measured from outside
+//   ?run=diag&file=x                 one file in detail: how far chunked reading is from whole-file decoding at several positions, and the offset that fits best
+// Results are shown on the page (the title becomes "chunk <step>", so a script watching the window can tell when it is done) and, with ?sink=URL, also POSTed there as JSON
+// (&tag=… is passed along, to tell several browsers apart).
+import { compare } from "/test/player/chunk-compare.js";
+import { openChunked } from "/player/audio/chunked.js";
+const q = new URLSearchParams(location.search), out = document.getElementById("out"), sink = q.get("sink");
+const say = async (o) => { out.textContent = JSON.stringify(o, null, 1); document.title = "chunk " + o.step; if (sink) try { await fetch(sink, { method: "POST", body: JSON.stringify({ tag: q.get("tag") || "", ua: navigator.userAgent, ...o }) }); } catch {} };
+const FILES = ["a16.wav", "a24.wav", "af32.wav", "a16.aiff", "enc16.flac", "enc44.flac", "real.flac", "at.m4a", "afc.m4a", "at44.m4a", "ff.m4a", "real.m4a", "o.opus", "v.ogg", "real.mp3"];
+try {
+  if (q.get("run") === "mem") {
+    const name = q.get("file") || "real.flac", file = new File([await (await fetch("/test/tmp-chunk/" + name)).blob()], name);
+    await say({ step: "loaded", name, size: file.size });
+    if (q.get("mode") === "whole") {
+      const ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, 48000);
+      const buf = await new Promise(async (ok, no) => { const p = ctx.decodeAudioData(await file.arrayBuffer(), ok, no); if (p && p.then) p.then(ok, no); });
+      window.keep = [buf.getChannelData(0), buf.numberOfChannels > 1 ? buf.getChannelData(1) : null];
+      await say({ step: "ready", mode: "whole", samples: buf.length });
+    } else {
+      const src = await openChunked(file, 48000);
+      if (!src) { await say({ step: "ready", mode: "chunk", error: "not chunked" }); }
+      else { let sum = 0; const step = 96000; for (let at = 0; at < src.length; at += step) { const ch = await src.readOut(at, step); sum += ch[0][0]; } window.keep = src; await say({ step: "ready", mode: "chunk", kind: src.kind, samples: src.length }); }
+    }
+  } else if (q.get("run") === "diag") {
+    // details for one file: how far "chunked" differs from "whole" at several positions and the most likely offset; plus where the loudest sample in the first 10 s is (to compare across browsers)
+    const name = q.get("file"), file = new File([await (await fetch("/test/tmp-chunk/" + name)).blob()], name);
+    let src = await openChunked(file, 48000); if (src && src.rate !== 48000) src = await openChunked(file, src.rate);
+    const ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, src ? src.rate : 48000), ref = (await ctx.decodeAudioData(await file.arrayBuffer())).getChannelData(0);
+    const peak = (x, n) => { let m = 0, at = 0; for (let i = 0; i < n; i++) if (Math.abs(x[i]) > m) { m = Math.abs(x[i]); at = i; } return [at, +m.toFixed(5)]; };
+    const o = { step: "diag", name, kind: src && src.kind, lens: [src && src.length, ref.length], refPeak: peak(ref, 480000), spots: [] };
+    if (src) {
+      o.ourPeak = peak((await src.readOut(0, 480000))[0], 480000);
+      for (const at of [0, 300000, (1 << 20) - 15000, 2000000, 5000000, src.length - 30000]) {
+        const got = (await src.readOut(at, 30000))[0]; let best = 0, be = Infinity;
+        for (let s2 = -6000; s2 <= 6000; s2++) { if (at + s2 < 0 || at + s2 + 12000 > ref.length) continue; let x = 0; for (let i = 6000; i < 12000 && x < be; i += 3) { const d = got[i] - ref[at + s2 + i]; x += d * d; } if (x < be) { be = x; best = s2; } }
+        const blocks = []; for (let k = 0; k < 20; k++) { let e = 0, en = 1e-12; for (let i = k * 1500; i < (k + 1) * 1500; i++) { const j = at + best + i; if (j < 0 || j >= ref.length) continue; const d = got[i] - ref[j]; e += d * d; en += ref[j] * ref[j]; } blocks.push(+(e / en).toExponential(0)); }
+        o.spots.push([at, best, +be.toExponential(1), blocks.join(" ")]);
+      }
+    }
+    await say(o);
+  } else {
+    const rows = await compare((q.get("files") ? q.get("files").split(",") : FILES).map((n) => "/test/tmp-chunk/" + n));
+    await say({ step: "compat", rows });
+  }
+} catch (err) { await say({ step: "error", message: String((err && err.stack) || err) }); }
+</script>

@@ -1,0 +1,50 @@
+# system / editor
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# dependencies
+node_modules/
+
+# the development server's certificate and private key
+.cert/
+
+# private notes and material
+.private/
+
+# model weights (large, each with its own licence; the notes and list in models/ are kept)
+/models/*.onnx
+/models/*.mlpackage/
+/models/.work/
+*.onnx.data
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# app packages and build output (app/.gitignore covers the web copy Capacitor generates)
+*.ipa
+*.apk
+*.aab
+/app/ios/App/build*/
+/app/ios/App/DerivedData/
+/app/android/build/
+/app/android/app/build/
+/app/android/.gradle/
+
+# signing keys, certificates and store credentials
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+*.provisionprofile
+key.properties
+
+# produced at run time
+*.log
+/test/tmp-*/
+/test/player/e2e/.fixtures/
+/test/fixtures/song6s48.f32

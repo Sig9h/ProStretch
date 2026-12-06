@@ -1,0 +1,18 @@
+{
+  "appId": "studio.stretch.prostretch",
+  "appName": "ProStretch",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "allowsLinkPreview": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "backgroundColor": "#000000"
+  },
+  "plugins": {
+    "SystemBars": { "insetsHandling": "css" }
+  }
+}
