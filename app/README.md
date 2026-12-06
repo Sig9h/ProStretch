@@ -31,7 +31,7 @@ After changing anything in `../player`, run `npm run sync` again (or `node scrip
 **Build variants** (`scripts/build-web.mjs`):
 - `--debug`: the app starts muted, with a debug panel at the top (audio engine state, playback position, track count, last errors). Use the normal build for anything you keep.
 - `--models=ios|android|all|none`: which copies of the model in `../models` (SCNet-Tran) go into the package: the Core ML package for iOS, the `.onnx` for Android, both (the default) or none. `npm run ios` and `npm run android` pack only their own copy. The app installs the bundled model at first start. The model files are not in the repository: run `sh ../models/get-model.sh` once to download and convert them ([models/README.md](../models/README.md)); when one is absent the package is built without a model and the build says so.
-- `--site`: for publishing the page as a web site. The site's own address shows the player (the page is written to `www/index.html` with a `<base>` into `player/`) where the app's build has a redirect to `player/`. The GitHub Pages workflow builds this way.
+- `--site`: for publishing the page as a web site. The site's own address shows the player (the page is written to `www/index.html` with a `<base>` into `player/`) where the app's build has a redirect to `player/`; `player/index.html` in turn sends the browser to the top, so the address never shows it. The GitHub Pages workflow builds this way.
 
 ## What's in here
 

@@ -7,7 +7,7 @@
 //   node scripts/build-web.mjs           release build
 //   node scripts/build-web.mjs --models=ios | android | all | none   which copies of the model in ../models go into the package (default: all)
 //   node scripts/build-web.mjs --debug   test build: starts muted, with debug info on screen (player/index.html?debug=1&mute=1)
-//   node scripts/build-web.mjs --site    for a web site: the address of the site itself shows the player (no redirect to player/, so the address stays short)
+//   node scripts/build-web.mjs --site    for a web site: the address of the site itself shows the player, and player/index.html sends the browser there (the address stays short)
 import fs from "node:fs";
 import path from "node:path";
 import url from "node:url";
@@ -121,6 +121,8 @@ if (SITE) {
   const html = fs.readFileSync(path.join(OUT, "player/index.html"), "utf8"), based = html.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<base href="player/">');
   if (based === html) throw new Error("site entry: player/index.html has changed shape, <base> was not inserted");
   fs.writeFileSync(path.join(OUT, "index.html"), based);
+  // the page's old place sends the browser to the top (keeping what follows ? and #), so the address never shows player/index.html
+  fs.writeFileSync(path.join(OUT, "player/index.html"), '<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>ProStretch</title><script>location.replace("../" + location.search + location.hash)</script><a href="../">ProStretch</a>\n');
 }
 // entry in the app: it opens www/index.html, which redirects to player/
 // the full index.html is written out: Capacitor's file server treats an address without an extension (player/) as a page route and would serve the root index.html again, looping forever
