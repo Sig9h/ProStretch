@@ -21,6 +21,10 @@
 </p>
 
 <p align="center">
+  <a href="https://ps.sig9h.net/"><img alt="Open the web player" src="https://img.shields.io/badge/%E2%96%B6%20Open%20the%20web%20player-0A84FF?style=for-the-badge"></a>
+</p>
+
+<p align="center">
   <a href="#get-started"><b>Get started</b></a> ·
   <a href="#features">Features</a> ·
   <a href="#known-limitations">Limitations</a> ·
@@ -38,7 +42,7 @@
 
 ProStretch plays the music you already have, from a folder on your phone or computer.
 Slow a song down to learn it, speed a playlist up for a workout, or move a song into another key.
-The web player is published from `main` to this repository's GitHub Pages site, and each [release](../../releases/latest) has an Android `.apk` and an unsigned iOS `.ipa`. [Get started](#get-started) shows how to run it from the source or build the app yourself.
+The web player runs in your browser at **[ps.sig9h.net](https://ps.sig9h.net/)** (published from `main`; your songs stay on your device), and each [release](../../releases/latest) has an Android `.apk` and an unsigned iOS `.ipa`. [Get started](#get-started) shows how to run it from the source or build the app yourself.
 
 ## Highlights
 
@@ -52,7 +56,9 @@ The web player is published from `main` to this repository's GitHub Pages site, 
 
 ## Get started
 
-Clone or download this repository (on GitHub: **Code → Download ZIP**), open a terminal in its folder, and run the command for where you want to use it:
+To try it without installing anything, open **<https://ps.sig9h.net/>** in a browser on your computer or phone.
+
+To run it yourself, clone or download this repository (on GitHub: **Code → Download ZIP**), open a terminal in its folder, and run the command for where you want to use it:
 
 | Where | How | You need |
 | --- | --- | --- |
@@ -153,7 +159,7 @@ ProStretch can split a song into stems (for example vocals, drums, bass and othe
 ## Known limitations
 
 - iPhone and iPad browsers pause web audio when the screen locks or you switch apps; the app doesn't.
-- The browser version has no offline mode: the page is loaded from a server every time it is opened (this repository's GitHub Pages site, or `npm run serve` / `npm run serve:lan` on your own computer, which then has to stay on and on the same network as the phone).
+- The browser version has no offline mode: the page is loaded from a server every time it is opened (<https://ps.sig9h.net/>, or `npm run serve` / `npm run serve:lan` on your own computer, which then has to stay on and on the same network as the phone).
 - Remembering a folder across visits needs a browser with the system folder picker, such as Chrome or Edge on a computer. Other browsers ask again, and a few can only open individual songs.
 - Stems take space: the four stems of a 4-minute song use about 170 MB.
 - The vocals-only formant applies to playback. A normal export applies the formant to the whole mix; to change only the vocal in a file, use *Separate & Export* and adjust the vocal stem.

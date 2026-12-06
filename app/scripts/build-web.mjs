@@ -7,6 +7,7 @@
 //   node scripts/build-web.mjs           release build
 //   node scripts/build-web.mjs --models=ios | android | all | none   which copies of the model in ../models go into the package (default: all)
 //   node scripts/build-web.mjs --debug   test build: starts muted, with debug info on screen (player/index.html?debug=1&mute=1)
+//   node scripts/build-web.mjs --site    for a web site: the address of the site itself shows the player (no redirect to player/, so the address stays short)
 import fs from "node:fs";
 import path from "node:path";
 import url from "node:url";
@@ -15,13 +16,13 @@ import crypto from "node:crypto";
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, "../..");            // project root
 const OUT = path.resolve(HERE, "../www");
-const DEBUG = process.argv.includes("--debug");
+const DEBUG = process.argv.includes("--debug"), SITE = process.argv.includes("--site");
 // The app ships with the model in ../models (SCNet-Tran), installed by the page at first start (StemsUi.installBundled). --models picks the copies to pack:
 // ios = the Core ML package, android = the .onnx, all = both (the default), none = no model. The model files are not in the repository (models/README.md says how to make them):
 // when one the package needs is absent, the package is built without a model and says so.
 const MODELS = ((a) => (a === undefined ? "all" : a.replace(/^--models=?/, "") || "all"))(process.argv.find((a) => a.startsWith("--models")));
 if (!["ios", "android", "all", "none"].includes(MODELS)) throw new Error(`--models=${MODELS}: expected ios, android, all or none`);
-{ const unknown = process.argv.slice(2).filter((a) => a !== "--debug" && !/^--models(=(ios|android|all|none)?)?$/.test(a)); if (unknown.length) throw new Error(`unknown argument ${unknown[0]}: expected --debug or --models=ios|android|all|none`); }
+{ const unknown = process.argv.slice(2).filter((a) => a !== "--debug" && a !== "--site" && !/^--models(=(ios|android|all|none)?)?$/.test(a)); if (unknown.length) throw new Error(`unknown argument ${unknown[0]}: expected --debug, --site or --models=ios|android|all|none`); }
 const MODEL_DIR = path.join(SRC, "models");
 const MODEL_FILES = (() => {
   if (MODELS === "none") return null;
@@ -115,11 +116,17 @@ for (const extra of ["player/vendor/quick-liquid/LICENSE", "player/vendor/ort/LI
   if (stamped === css) throw new Error("build stamp: no @import found in player/player.css, it has changed shape");
   fs.writeFileSync(cssFile, stamped);
 }
-// entry: the app opens www/index.html, which redirects to player/
+// entry on a web site (--site): the player's own page at the top, with <base> pointing into player/ so every relative address in it still resolves there
+if (SITE) {
+  const html = fs.readFileSync(path.join(OUT, "player/index.html"), "utf8"), based = html.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<base href="player/">');
+  if (based === html) throw new Error("site entry: player/index.html has changed shape, <base> was not inserted");
+  fs.writeFileSync(path.join(OUT, "index.html"), based);
+}
+// entry in the app: it opens www/index.html, which redirects to player/
 // the full index.html is written out: Capacitor's file server treats an address without an extension (player/) as a page route and would serve the root index.html again, looping forever
 const target = DEBUG ? "player/index.html?debug=1&mute=1" : "player/index.html";
 // background follows the system dark / light (like the native launch screen's background, which LaunchScreen.storyboard sets to systemGroupedBackground: light #f2f2f7, dark #000)
-fs.writeFileSync(path.join(OUT, "index.html"), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="light dark"><style>html{background:#000}@media (prefers-color-scheme: light){html{background:#f2f2f7}}</style><script>location.replace(${JSON.stringify(target)})</script>\n`);
+if (!SITE) fs.writeFileSync(path.join(OUT, "index.html"), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="light dark"><style>html{background:#000}@media (prefers-color-scheme: light){html{background:#f2f2f7}}</style><script>location.replace(${JSON.stringify(target)})</script>\n`);
 
 // the model: models.json as it is, plus the copies chosen above (iOS runs the .mlpackage, Android the .onnx)
 let modelBytes = 0;

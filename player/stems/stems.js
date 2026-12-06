@@ -123,7 +123,7 @@ export class Stems {
 
   // ---- model sources
   async fetchSource(url) {
-    const u = new URL(url, location.href);
+    const u = new URL(url, document.baseURI);
     if (!okUrl(u)) throw new Error("https only");
     const r = await fetch(u.href, { cache: "no-cache", credentials: "omit" });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
