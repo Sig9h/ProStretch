@@ -351,7 +351,7 @@
   margin: 10px 0 2px;
   text-align: center;
   font-size: calc(12px * var(--ts, 1));
-  color: var(--label3);
+  color: var(--label2);
   font-variant-numeric: tabular-nums;
 }
 /* debug rows: hidden in release builds; only present with ?debug=1 in the URL (test builds), see diag-page.js */
@@ -410,7 +410,7 @@ pre.license-text {
 }
 .log-text::-webkit-scrollbar { display: none; }
 .log-text:empty::before { content: "—"; color: var(--label3); }
-/* sub-page navigation bar: "‹ Settings" at the top left (system blue), title centred. Swiping right from the left screen edge also goes back */
+/* sub-page navigation bar: "‹ Settings" at the top left (tint colour), title centred. Swiping right from the left screen edge also goes back */
 .nav-bar {
   position: relative;
   display: flex;

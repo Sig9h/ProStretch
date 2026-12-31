@@ -43,10 +43,12 @@
   background: var(--bg-elev);
 }
 :where(.reduce-transparency) .loupe-glass:not(.ql-on) { background: var(--bg-elev); }
-/* Increase Contrast: stronger secondary text and separators, and an outline around every piece of glass.
+/* Increase Contrast: a stronger tint, secondary text and separators, and an outline around every piece of glass.
    Both themes are named: the dark colours in tokens.css sit on :root[data-theme="dark"], which a plain :root here would not outrank */
 @media (prefers-contrast: more) {
   :root, :root[data-theme="dark"] { --label2: color-mix(in srgb, var(--label) 80%, transparent); --sep: var(--label3); }
+  :root:not([data-theme="dark"]) { --tint: #2f36ad; }
+  :root[data-theme="dark"] { --tint: #b9beff; }
   .glass { outline: 1.5px solid var(--label3); outline-offset: -1.5px; }
 }
 /* Reduce Motion: nothing moves. Every transition is instant and every animation is off, whatever the component rules say.

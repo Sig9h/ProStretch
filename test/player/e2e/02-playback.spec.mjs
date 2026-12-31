@@ -289,6 +289,133 @@ export default (test) => {
     await page.click("#play");
     await until(page, () => !window.__audios[0].paused && window.__player.player.playing, "plays again with the song");
   });
+  test("the silent element was refused at first while the song plays: it is started again by itself, and at once by a tap", async (ctx) => {
+    const { page, sleep } = ctx;
+    await boot(ctx);
+    await page.eval(() => { window.__audios = []; window.__refuse = true; const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (!window.__audios.includes(this)) window.__audios.push(this); return window.__refuse ? Promise.reject(new DOMException("needs a tap", "NotAllowedError")) : play.call(this); }; });
+    await play(page, "a120");
+    await sleep(1500);
+    assert.deepEqual(await page.eval(() => [window.__audios.length, window.__audios[0].paused, window.__player.player.playing]), [1, true, true], "refused: only the song plays");
+    await page.eval(() => { window.__refuse = false; });
+    await until(page, () => !window.__audios[0].paused && window.__audios[0].currentTime > 0.3, "it plays again without anyone doing anything");
+    const off = await page.eval(() => Math.abs(window.__audios[0].currentTime - window.__player.player.position));
+    assert.ok(off < 1.5, `at the song's position (${off.toFixed(2)} s off)`);
+    await page.eval(() => { window.__audios[0].pause(); document.body.click(); });
+    assert.equal(await page.eval(() => window.__audios[0].paused), false, "a tap starts it at once");
+    await page.click("#play");
+    await until(page, () => window.__audios[0].paused, "paused with the song");
+    await sleep(2500);
+    assert.equal(await page.eval(() => window.__audios[0].paused), true, "and stays paused");
+  });
+  // WebKit does this when the system restarts its sound process: the media elements load again, and the declared audio session is forgotten
+  test("the silent element is loaded again by the browser: the playback session is declared anew and the song goes on; a new silent file for a longer song is no reason to", async (ctx) => {
+    const { page, sleep } = ctx;
+    await boot(ctx, { songs: [{ name: "a120.wav", sec: 20, bpm: 120 }, { name: "long.wav", sec: 620, bpm: 100, rate: 8000 }] });
+    await page.eval(() => {
+      window.__audios = []; const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (!window.__audios.includes(this)) window.__audios.push(this); return play.call(this); };
+      window.__types = []; Object.defineProperty(navigator, "audioSession", { configurable: true, value: { state: "active", get type() { return window.__types.at(-1) || "auto"; }, set type(v) { window.__types.push(v); } } });
+    });
+    await play(page, "a120");
+    await until(page, () => window.__audios.length === 1 && window.__audios[0].currentTime > 0.3, "the silent element is playing");
+    assert.deepEqual(await page.eval(() => window.__types), ["playback"], "declared once, with the sound card");
+    await page.eval(() => { window.__src = window.__audios[0].src; });
+    await play(page, "long");
+    await until(page, () => window.__audios[0].src !== window.__src && !window.__audios[0].paused && window.__audios[0].duration > 620, "a longer silent file");
+    await sleep(300);
+    assert.deepEqual(await page.eval(() => window.__types), ["playback"], "a file changed by the player itself is no reason");
+    await page.eval(() => window.__audios[0].load());
+    await until(page, () => window.__types.length === 3, "declared again");
+    assert.deepEqual(await page.eval(() => window.__types), ["playback", "auto", "playback"], "by way of auto: the same value again would be ignored");
+    await until(page, () => window.__player.player.playing && !window.__audios[0].paused, "the song and the silent element go on");
+  });
+  test("iPhone: a \"pause\" the system sends because of another app's sound does not count as pressing pause; a real key does", async (ctx) => {
+    const { page, sleep } = ctx;
+    await boot(ctx);
+    await page.eval(() => {
+      Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15" });
+      window.__session = { state: "active", type: "auto" }; Object.defineProperty(navigator, "audioSession", { configurable: true, value: window.__session });
+      window.__keys = {}; const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession); navigator.mediaSession.setActionHandler = (a, f) => { window.__keys[a] = f; set(a, f); };
+      window.__audios = []; const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (!window.__audios.includes(this)) window.__audios.push(this); return play.call(this); };
+    });
+    await play(page, "a120");
+    await until(page, () => window.__keys.pause && window.__audios.length === 1 && window.__audios[0].currentTime > 0.3, "the silent element is playing");
+    await page.eval(() => { window.__session.state = "interrupted"; window.__audios[0].pause(); window.__keys.pause(); });
+    await sleep(600);
+    assert.equal(await page.eval(() => window.__player.player.playing), true, "interrupted: still counts as playing");
+    await page.eval(() => { window.__session.state = "active"; });
+    await until(page, () => !window.__audios[0].paused, "carries on by itself");
+    await page.eval(() => window.__keys.pause());
+    await until(page, () => !window.__player.player.playing && window.__audios[0].paused, "a key pauses");
+    await page.eval(() => window.__keys.play());
+    await until(page, () => window.__player.player.playing && !window.__audios[0].paused, "a key plays");
+    await page.eval(() => { window.__audios[0].pause(); window.__keys.pause(); });
+    await until(page, () => !window.__player.player.playing, "a key pauses also when the silent element had stopped");
+  });
+  test("the sound card is interrupted as the app is left: the system is told \"paused\", and on return the playback session is declared anew and the song goes on", async (ctx) => {
+    const { page, sleep } = ctx;
+    await boot(ctx);
+    await page.eval(() => { window.__types = []; Object.defineProperty(navigator, "audioSession", { configurable: true, value: { state: "active", get type() { return window.__types.at(-1) || "auto"; }, set type(v) { window.__types.push(v); } } }); });
+    await play(page, "a120");
+    await until(page, () => window.__player.player.position > 0.3 && navigator.mediaSession.playbackState === "playing", "playing");
+    const leave = (hidden, state) => page.eval(([hidden, state]) => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+      const c = window.__player.player.ctx; if (state) Object.defineProperty(c, "state", { configurable: true, get: () => state }); else delete c.state;
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, [hidden, state]);
+    await leave(true, null); await sleep(200); await leave(false, null); await sleep(200);
+    assert.deepEqual(await page.eval(() => window.__types), ["playback"], "left and returned with nothing wrong: not declared again");
+    await leave(true, "interrupted");
+    await until(page, () => navigator.mediaSession.playbackState === "paused", "the system is told it is paused");
+    assert.equal(await page.eval(() => window.__player.player.playing), true, "still counts as playing");
+    await leave(false, null);
+    await until(page, () => navigator.mediaSession.playbackState === "playing", "goes on by itself");
+    assert.deepEqual(await page.eval(() => window.__types), ["playback", "auto", "playback"], "declared again");
+  });
+  test("another app takes the audio focus while the song goes on: the silent element does not take it back by itself (over 15 s, the regular position report included), a tap does", async (ctx) => {
+    const { page, sleep } = ctx;
+    await boot(ctx, { songs: [{ name: "a120.wav", sec: 60, bpm: 120 }] });
+    await page.eval(() => { window.__audios = []; const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (!window.__audios.includes(this)) window.__audios.push(this); return play.call(this); }; });
+    await play(page, "a120");
+    await until(page, () => window.__audios.length === 1 && window.__audios[0].currentTime > 0.3, "the silent element is playing");
+    await page.eval(() => { window.__restarts = 0; window.__audios[0].addEventListener("play", () => window.__restarts++); window.__audios[0].pause(); });
+    await sleep(17000);
+    assert.deepEqual(await page.eval(() => [window.__restarts, window.__audios[0].paused, window.__player.player.playing]), [0, true, true], "left alone, the song goes on");
+    await page.eval(() => document.body.click());
+    assert.equal(await page.eval(() => window.__audios[0].paused), false, "a tap starts it at once");
+  });
+  test("opened for a moment while another app's sound still holds the sound card, then left again: the attempts to carry on stop with it", async (ctx) => {
+    const { page, sleep } = ctx;
+    await boot(ctx);
+    await play(page, "a120");
+    await until(page, () => window.__player.player.position > 0.3 && navigator.mediaSession.playbackState === "playing", "playing");
+    await page.eval(() => {
+      const c = window.__player.player.ctx; window.__resumes = 0; c.resume = () => { window.__resumes++; return Promise.resolve(); };
+      Object.defineProperty(c, "state", { configurable: true, get: () => "interrupted" });
+      window.__leave = (hidden) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden }); document.dispatchEvent(new Event("visibilitychange")); };
+      window.__leave(true); window.__leave(false);
+    });
+    assert.ok(await page.eval(() => window.__resumes) > 0, "in front it tries to carry on");
+    await sleep(200);
+    const before = await page.eval(() => { window.__leave(true); return window.__resumes; });
+    await sleep(3500);
+    assert.deepEqual(await page.eval(() => [window.__resumes, navigator.mediaSession.playbackState]), [before, "paused"], "in the background it leaves the sound to the other app");
+  });
+  test("a song change in a background tab, where the browser holds animations still: the window title and the top bar change at once", async (ctx) => {
+    const { page } = ctx;
+    await boot(ctx);
+    await play(page, "a120");
+    await until(page, () => document.title === "a120 · ProStretch", "titled after the song");
+    const hide = (hidden) => page.eval((hidden) => {
+      const animate = window.__animate = window.__animate || Element.prototype.animate;
+      Element.prototype.animate = hidden ? function (...a) { const x = animate.apply(this, a); x.pause(); return x; } : animate;
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden }); document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+    await hide(true);
+    await page.eval(() => document.getElementById("next").click());
+    await until(page, () => window.__player.current.title === "b100", "the next song");
+    await until(page, () => document.title === "b100 · ProStretch" && document.getElementById("titleText").textContent === "b100", "title and top bar follow", 3000);
+    await hide(false);
+  });
   test("space after clicking with the mouse: play / pause, not another press of what was clicked (the song row, the mode button); after Tab it presses the focused control", async (ctx) => {
     const { page, sleep } = ctx;
     await boot(ctx);

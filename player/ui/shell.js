@@ -2,7 +2,7 @@
 // Other classes are reached as this.xxx (see part.js); start-up work goes in boot…, called in order by app.js.
 import { glassify, IS_WEBKIT } from "../widgets/glass.js";
 import { startI18n, setLanguage } from "../platform/i18n.js";
-import { nativeSafeArea, platform } from "../platform/native.js";
+import { isIos, nativeSafeArea } from "../platform/native.js";
 import { $ } from "./dom.js";
 import { DEFAULT_SETTINGS, sanitizeSettings, sideStripOf, smallPhone } from "../core.js";
 import { Part } from "./part.js";
@@ -11,9 +11,6 @@ const SETTINGS_KEY = "prostretch-settings";
 // iPhone screen corner radius (pt): the web page cannot read it, so it is looked up by screen size; the bottom dock's radius = screen radius − margin (concentric). If not found, the estimate in the CSS is used
 const IPHONE_SCREEN_R = { "375x812": 41, "414x896": 41, "390x844": 47.33, "428x926": 53.33, "393x852": 55, "430x932": 55,
   "402x874": 62, "440x956": 62, "420x912": 62 };
-
-/** iPhone / iPad, in the app or in a browser (an iPad's browser may present itself as a Mac: told apart by its touch screen) */
-const isIos = () => platform() === "ios" || /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 export class Shell extends Part {
   boot1() {

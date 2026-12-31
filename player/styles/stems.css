@@ -220,7 +220,7 @@
   100% { opacity: 1; transform: none; }
 }
 .stem-sheet.held .st-wait, .stem-sheet.held #stProgress, .stem-sheet.held #stBusyNote { display: none; }
-/* Trap the Note (mini-game.js): the blue note tries to escape to the edge; tap empty cells to place black blocks (white in the dark appearance) and trap it */
+/* Trap the Note (mini-game.js): the note (tint colour) tries to escape to the edge; tap empty cells to place black blocks (white in the dark appearance) and trap it */
 .mg { margin-top: 18px; }
 /* the header has a fixed height of 44 (the "Play Again" button's height): the row is the same height whether the button shows or not, so the panel is never pushed taller */
 .mg-head { display: flex; align-items: center; gap: 10px; height: 44px; margin-top: -4px; padding: 0 2px; }
@@ -270,7 +270,7 @@
   0% { transform: scale(.4); }
   100% { transform: scale(1); }
 }
-/* The note: blue. A step = swell, glide flat to the next cell, shrink back (_place in mini-game.js: a scale animation + the translate transition here;
+/* The note: the tint colour. A step = swell, glide flat to the next cell, shrink back (_place in mini-game.js: a scale animation + the translate transition here;
    during .moving the transition starts 110ms late, waiting for the swell). No bounce, no overshoot. Turns green on a win */
 .mg-note {
   position: absolute;

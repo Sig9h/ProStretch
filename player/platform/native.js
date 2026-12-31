@@ -16,6 +16,8 @@ const cap = typeof globalThis !== "undefined" ? globalThis.Capacitor : undefined
 /** whether it runs inside the app */
 export const isNative = () => !!(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform());
 export const platform = () => (isNative() ? cap.getPlatform() : "web");
+/** iPhone / iPad, in the app or in a browser (an iPad's browser may present itself as a Mac: told apart by its touch screen) */
+export const isIos = () => platform() === "ios" || /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 /** call a native plugin method (no bundler: straight through the bridge Capacitor injects) */
 export function callNative(plugin, method, options = {}) {
@@ -87,7 +89,13 @@ function remember(uri, buf) {
 
 // The result of opening a folder carries a token (the native side issues a new one every time a folder is opened): it is passed along when reading or writing the folder's library file,
 // and if another folder has been opened meanwhile the native side does not write (so the previous folder's data never ends up in the new one)
-const toFiles = (r) => { const out = r && Array.isArray(r.files) ? r.files.map((f) => new NativeFile(f)) : []; if (r && r.token) out.token = r.token; return out; };
+// With a token the files also get rescan() (see sources.js)
+const toFiles = (r) => {
+  const out = r && Array.isArray(r.files) ? r.files.map((f) => new NativeFile(f)) : [];
+  if (r && r.token) { out.token = r.token; out.rescan = () => nativeRescanFolder(r.token); }
+  if (r && r.partial) out.partial = true;
+  return out;
+};
 const abort = (err) => {
   const msg = String((err && (err.code || err.message)) || err);
   if (/CANCEL/i.test(msg)) { const e = new Error("Cancelled"); e.name = "AbortError"; throw e; }
@@ -110,6 +118,8 @@ export async function nativeReopenFolder() {
   try { return toFiles(await callNative("ProStretchFolder", "reopenFolder")); }
   catch (err) { throw goneOr(err); }
 }
+/** the songs in the folder in use as they are now (an array of NativeFile). Only lists: the folder in use and its token stay. Fails if another folder has been opened meanwhile */
+export async function nativeRescanFolder(token) { return toFiles(await callNative("ProStretchFolder", "rescanFolder", { token })); }
 const goneOr = (err) => {
   if (/GONE/.test(String((err && (err.code || err.message)) || err))) { const e = new Error("The last folder can no longer be found"); e.name = "FolderGoneError"; return e; }
   return err;

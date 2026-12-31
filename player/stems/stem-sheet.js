@@ -347,7 +347,7 @@ export class StemPanel {
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     const g = cv.getContext("2d"), n = Math.max(8, Math.floor(w / 3)), bars = barsFromPeaks(r.peaks, n), k = 10 ** (r.gain / 20);
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-    g.fillStyle = getComputedStyle(this.el).getPropertyValue("--tint").trim() || "#0a84ff";
+    g.fillStyle = getComputedStyle(this.el).getPropertyValue("--tint").trim() || "#9aa2ff";
     for (let i = 0; i < n; i++) { const a = Math.min(1, (bars[i] / this.peakMax) * k * 0.95), bh = Math.max(1.5, a * h); g.fillRect((i * w) / n, (h - bh) / 2, Math.max(1, w / n - 1), bh); }
   }
   /** holding a slider: type an exact number (with the small menu used by the main knobs). get / set omitted = the slider's value is the number */

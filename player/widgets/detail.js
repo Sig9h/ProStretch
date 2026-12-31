@@ -99,8 +99,8 @@ export class DetailWave {
   _colors() {
     if (!this.colors) {
       const cs = getComputedStyle(this.el), v = (k, d) => cs.getPropertyValue(k).trim() || d;
-      this.colors = { played: v("--wave-played", "#0a84ff"), rest: v("--dt-rest", "rgba(120,120,128,.5)"), tick: v("--label3", "rgba(120,120,128,.4)"), bar: v("--label2", "rgba(120,120,128,.7)"),
-        head: v("--label", "#fff"), tint: v("--tint", "#0a84ff") };
+      this.colors = { played: v("--wave-played", "#9aa2ff"), rest: v("--dt-rest", "rgba(120,120,128,.5)"), tick: v("--label3", "rgba(120,120,128,.4)"), bar: v("--label2", "rgba(120,120,128,.7)"),
+        head: v("--label", "#fff"), tint: v("--tint", "#9aa2ff"), onTint: v("--on-tint", "#0f1236"), onBar: v("--bg-elev", "#1c1c1e") };
     }
     return this.colors;
   }
@@ -201,7 +201,7 @@ export class DetailWave {
         g.fillStyle = held ? col.tint : color;
         if (held) { g.strokeStyle = col.tint; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, RULER); g.lineTo(x, h); g.stroke(); }
         g.beginPath(); g.roundRect ? g.roundRect(x - s, 11 - s, s * 2, s * 2, held ? 7 : 5) : g.rect(x - s, 11 - s, s * 2, s * 2); g.fill();
-        g.fillStyle = "#fff"; g.fillText(name, x, 11.5);
+        g.fillStyle = held || color === col.tint ? col.onTint : col.onBar; g.fillText(name, x, 11.5);
       }
       g.lineWidth = 1;
     }

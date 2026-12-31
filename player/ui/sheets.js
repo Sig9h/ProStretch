@@ -35,7 +35,7 @@ export class Sheets extends Part {
       onKeys: (set) => {
         const cur = this.loader.current, had = !!cur && this.#separatedKeys.has(cur.key);
         this.#separatedKeys = set; this.renderFormantMode();
-        for (const [id, el] of this.trackList.rows) { const t = this.lib.tracks[id]; if (t) this.trackList.renderRow(t, el); }
+        for (const [t, el] of this.trackList.rows) this.trackList.renderRow(t, el);
         // the song playing gained or lost its stems while "vocals only" is chosen: load it again with the other kind of source
         if (cur && had !== set.has(cur.key) && this.settings.formantOn && this.settings.formantMode === "advanced") this.reloadForFormant();
       },

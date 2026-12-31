@@ -1,33 +1,35 @@
-/* ---------------------------------------------------------------- system colours (light) */
+/* ---------------------------------------------------------------- colours (light)
+   The greys lean slightly towards the tint (indigo), so text, fills and lines read as one family with it */
 :root {
-  --label: #000000;
-  --label2: rgba(60, 60, 67, .6);
-  --label3: rgba(60, 60, 67, .3);
-  --sep: rgba(60, 60, 67, .22);
-  --fill: rgba(120, 120, 128, .2);
-  --fill2: rgba(120, 120, 128, .16);
-  --fill3: rgba(118, 118, 128, .12);
+  --label: #14151f;
+  --label2: rgba(52, 54, 78, .72);
+  --label3: rgba(60, 62, 90, .34);
+  --sep: rgba(60, 62, 100, .13);
+  --fill: rgba(92, 98, 150, .17);
+  --fill2: rgba(92, 98, 150, .13);
+  --fill3: rgba(92, 98, 150, .09);
   --bg: #f6f6fa;
   --bg-elev: #ffffff;
-  /* The tint (tappable text, selections, knob and slider values) is system blue, not red: red is reserved for destructive actions (--red) and errors,
+  /* The tint (tappable text, selections, knob and slider values) is indigo, not red: red is reserved for destructive actions (--red) and errors,
      otherwise ordinary actions like "Reset" and "Tap Tempo" would all look like warnings. The scrolling waveform's red is set separately (--scope-core) and does not come from here. */
-  --tint: #007aff;
+  --tint: #4b53e6;
   --tint2: #ff9500;
   --green: #34c759;
   --red: #ff3b30;
-  --on-tint: #ffffff;
+  --on-tint: #ffffff;  /* text and icons on a tint fill */
   /* CSS glass (the fallback when the engine is not loaded) */
   --glass: rgba(255, 255, 255, .68);
   --glass-thick: rgba(246, 246, 250, .88);
   --glass-edge: rgba(255, 255, 255, .85);
-  --glass-rim: rgba(0, 0, 0, .06);
+  --glass-rim: rgba(40, 44, 90, .07);
   --glass-sheen: rgba(255, 255, 255, .55);
   /* Button rims (the Liquid Glass way: not a solid outline but a very thin highlight, bright along the top edge and slightly dark along the bottom, like the bevel of a thin sheet of glass):
-     --btn-rim for ordinary grey buttons, --btn-rim-on for selected / primary blue buttons */
+     --btn-rim for ordinary grey buttons, --btn-rim-on for selected / primary buttons (filled with the tint) */
   --btn-rim: inset 0 0 0 .6px rgba(255, 255, 255, .7), inset 0 1px 0 0 rgba(255, 255, 255, .55), inset 0 -.6px 0 0 rgba(0, 0, 0, .05), 0 .5px 1.5px rgba(0, 0, 0, .05);
   --btn-rim-on: inset 0 0 0 .6px rgba(255, 255, 255, .28), inset 0 1px 0 0 rgba(255, 255, 255, .38), inset 0 -.6px 0 0 rgba(0, 0, 0, .1), 0 1px 3px color-mix(in srgb, var(--tint) 30%, transparent);
   --glass-shadow: 0 8px 30px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .05);
-  --content-card: rgba(255, 255, 255, .7);
+  --content-card: rgba(255, 255, 255, .82);
+  --playing-card: color-mix(in srgb, var(--tint) 5%, var(--content-card));  /* the row of the song playing */
   --list-card: rgba(255, 255, 255, .66);
   --pill-mat: rgba(255, 255, 255, .8);
   --scroll-thumb: rgba(60, 60, 67, .38);
@@ -37,8 +39,8 @@
   --wave-sheen: #ffffff;
   --wave-halo: var(--tint);
   --wave-played: var(--tint);
-  --wave-rest: rgba(60, 60, 67, .24);
-  --wave-lens-rest: rgba(60, 60, 67, .5);
+  --wave-rest: rgba(60, 62, 100, .22);
+  --wave-lens-rest: rgba(60, 62, 100, .5);
   --wave-head: #1c1c1e;
   --loupe-bg: rgba(255, 255, 255, .86);
   /* the colour wave drawn in 2D (widgets/aurora.js, shown where the flowing wave cannot start WebGL): indigo, purple and pink, neighbouring colours (the same family as the theme colours, no contrasting teal or green), blended along the shape in linear light;
@@ -53,7 +55,7 @@
   --scope-edge: rgba(255, 45, 85, .2);
   --scope-dot: rgba(60, 60, 67, .55);  /* the scrolling waveform: the most solid red at the centre line, fading upwards and downwards; beat marks */
   --scrub-h: 44px;
-  --switch-off: rgba(120, 120, 128, .2);
+  --switch-off: rgba(92, 98, 150, .2);
   --seg-on: #ffffff;
   --sheen-a: .45;  /* how bright the highlight on the knobs and the settings button is (much weaker in dark mode, or the whole dial turns white) */
   --knob-face: rgba(255, 255, 255, .7);
@@ -128,19 +130,20 @@
     --spring-soft: linear(0, 0.0193, 0.0712, 0.1473, 0.2398, 0.3419, 0.448, 0.5533, 0.6541, 0.7474, 0.8314, 0.9047, 0.9669, 1.0178, 1.0577, 1.0875, 1.1081, 1.1204, 1.1258, 1.1255, 1.1205, 1.1121, 1.1012, 1.0887, 1.0754, 1.062, 1.049, 1.0367, 1.0256, 1.0158, 1.0073, 1.0003, 0.9947, 0.9904, 0.9873, 0.9853, 0.9843, 0.9841, 0.9845, 0.9853, 1);
   }
 }
-/* ---------------------------------------------------------------- system colours (dark)
+/* ---------------------------------------------------------------- colours (dark)
    dark / light follows <html data-theme> (written by theme-boot.js from the Appearance setting: auto = follow the system), not the system directly */
 :root[data-theme="dark"] {
   --label: #ffffff;
-  --label2: rgba(235, 235, 245, .62);
-  --label3: rgba(235, 235, 245, .32);
-  --sep: rgba(235, 235, 245, .12);
-  --fill: rgba(120, 120, 128, .36);
-  --fill2: rgba(120, 120, 128, .32);
-  --fill3: rgba(118, 118, 128, .24);
+  --label2: rgba(232, 234, 250, .7);
+  --label3: rgba(232, 234, 250, .34);
+  --sep: rgba(228, 231, 255, .1);
+  --fill: rgba(150, 156, 205, .28);
+  --fill2: rgba(150, 156, 205, .23);
+  --fill3: rgba(150, 156, 205, .15);
   --bg: #000000;
   --bg-elev: #1c1c1e;
-  --tint: #0a84ff;
+  --tint: #9aa2ff;
+  --on-tint: #0f1236;  /* the tint is light here: what stands on it is dark */
   --tint2: #ff9f0a;
   --green: #30d158;
   --red: #ff453a;
@@ -155,6 +158,7 @@
   --btn-rim-on: inset 0 0 0 .6px rgba(255, 255, 255, .22), inset 0 1px 0 0 rgba(255, 255, 255, .3), inset 0 -.6px 0 0 rgba(0, 0, 0, .2), 0 1px 4px color-mix(in srgb, var(--tint) 35%, transparent);
   --glass-shadow: 0 10px 40px rgba(0, 0, 0, .38), 0 1px 3px rgba(0, 0, 0, .3);
   --content-card: rgba(255, 255, 255, .1);
+  --playing-card: color-mix(in srgb, var(--tint) 8%, var(--content-card));  /* more would bring the title (in the tint) below 4.5:1 */
   --list-card: rgba(20, 20, 22, .62);
   --pill-mat: rgba(44, 44, 48, .8);
   --scroll-thumb: rgba(235, 235, 245, .36);
@@ -162,8 +166,8 @@
   --veil-bottom: rgba(0, 0, 0, .74);
   --wave-sheen: #ffffff;
   --wave-halo: #ffffff;
-  --wave-rest: rgba(235, 235, 245, .26);
-  --wave-lens-rest: rgba(235, 235, 245, .55);
+  --wave-rest: rgba(228, 231, 255, .24);
+  --wave-lens-rest: rgba(228, 231, 255, .55);
   --wave-head: #ffffff;
   --loupe-bg: rgba(28, 28, 32, .88);
   /* dark mode: the centre line is a bluish white, with a slightly stronger glow (only a soft rim at the edge, not a haze) */
@@ -175,7 +179,7 @@
   --scope-core: #ff375f;
   --scope-edge: rgba(255, 55, 95, .24);
   --scope-dot: rgba(235, 235, 245, .6);
-  --switch-off: rgba(120, 120, 128, .32);
+  --switch-off: rgba(150, 156, 205, .26);
   --knob-face: rgba(255, 255, 255, .09);
 }
 

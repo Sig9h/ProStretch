@@ -15,6 +15,8 @@
 //   reopenFolder()   reopens the last folder (the bookmark is stored in UserDefaults), returning the same as pickFolder; if the folder is gone (deleted, moved somewhere the bookmark cannot follow)
 //     → fails with code = "GONE"; none remembered → "NONE"
 //   lastFolderName() the last folder's name and whether it still exists → { name, exists, remembered } (remembered = a folder was remembered; name = null when the name is unknown)
+//   rescanFolder({ token })  lists the folder in use again (songs may have been added or removed) → { files, partial }; nothing is switched and the token stays valid.
+//     partial = part of the folder could not be read, so a song missing from files is not necessarily gone. The token is another folder's → STALE; the folder is not there → GONE
 //   readLibrary({ token })  reads the library file in the folder in use (.prostretch.json) → { data: text } (no such file, or the token is another folder's: data = null); unreadable → READ
 //   writeLibrary({ data, token })  writes that file (replacing it entirely; written to a temp file first and swapped in, so an interrupted write never leaves a broken file).
 //     The token is another folder's → STALE, nothing is written (one folder's data never ends up in another); no folder in use → NOFOLDER
@@ -116,6 +118,7 @@ public class ProStretchFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPick
         CAPPluginMethod(name: "pickFolder", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pickFiles", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "reopenFolder", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "rescanFolder", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lastFolderName", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readRange", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setPlaying", returnType: CAPPluginReturnPromise),
@@ -304,6 +307,43 @@ public class ProStretchFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPick
 
     // MARK: listing songs
 
+    /// The songs in this folder (access to it is open), and what went wrong if part of it could not be read
+    private func songs(in folder: URL, named name: String) -> (files: [[String: Any]], error: NSError?) {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
+        let base = folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+        var files: [[String: Any]] = []
+        var readError: Error?
+        // folders on cloud storage and the like must be read through NSFileCoordinator for their content to be prepared
+        var coordError: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: folder, options: [.withoutChanges], error: &coordError) { url in
+            guard let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { _, err in readError = err; return true }) else { return }
+            for case let file as URL in walker {
+                guard Self.audioExtensions.contains(file.pathExtension.lowercased()),
+                      let v = try? file.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { continue }
+                let parts = file.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+                let rel = parts.count > base.count && Array(parts.prefix(base.count)) == base ? parts.dropFirst(base.count).joined(separator: "/") : file.lastPathComponent
+                files.append([
+                    "url": file.absoluteString,
+                    "path": name + "/" + rel,
+                    "size": v.fileSize ?? 0,
+                    "mtime": (v.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000,
+                ])
+            }
+        }
+        return (files, coordError ?? (readError as NSError?))
+    }
+
+    @objc func rescanFolder(_ call: CAPPluginCall) {
+        let want = call.getString("token") ?? ""
+        folderQueue.async {
+            let use = self.folderInUse()
+            guard let folder = use.folder, want == use.token else { call.reject(loc("The folder has changed"), "STALE"); return }
+            guard self.folderExists(folder) else { call.reject(loc("The last folder can no longer be found"), "GONE"); return }
+            let (files, error) = self.songs(in: folder, named: self.displayName(of: folder))
+            call.resolve(["files": files, "partial": error != nil])
+        }
+    }
+
     /// Lists the folder's songs and makes it the folder in use. The folder is read first and switched to only once that worked:
     /// one that cannot be read, or that has no songs while a folder is in use, leaves the folder in use, its token and the remembered folder as they are
     /// (the page keeps its list in both cases, and goes on reading that folder's songs and writing its library file).
@@ -313,28 +353,8 @@ public class ProStretchFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPick
             let same = current == folder                                              // the folder in use, opened again: access to it is open already
             let scoped = !same && folder.startAccessingSecurityScopedResource()
             let name = self.displayName(of: folder)
-            let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
-            let base = folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents
-            var files: [[String: Any]] = []
-            var readError: Error?
-            // folders on cloud storage and the like must be read through NSFileCoordinator for their content to be prepared
-            var coordError: NSError?
-            NSFileCoordinator().coordinate(readingItemAt: folder, options: [.withoutChanges], error: &coordError) { url in
-                guard let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { _, err in readError = err; return true }) else { return }
-                for case let file as URL in walker {
-                    guard Self.audioExtensions.contains(file.pathExtension.lowercased()),
-                          let v = try? file.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { continue }
-                    let parts = file.standardizedFileURL.resolvingSymlinksInPath().pathComponents
-                    let rel = parts.count > base.count && Array(parts.prefix(base.count)) == base ? parts.dropFirst(base.count).joined(separator: "/") : file.lastPathComponent
-                    files.append([
-                        "url": file.absoluteString,
-                        "path": name + "/" + rel,
-                        "size": v.fileSize ?? 0,
-                        "mtime": (v.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000,
-                    ])
-                }
-            }
-            let failure = files.isEmpty ? coordError ?? (readError as NSError?) : nil
+            let (files, error) = self.songs(in: folder, named: name)
+            let failure = files.isEmpty ? error : nil
             if failure != nil || (files.isEmpty && current != nil) {
                 if scoped { folder.stopAccessingSecurityScopedResource() }
                 if let err = failure { call.reject(loc("Unable to read this folder: %@", err.localizedDescription), "READ", err) }
@@ -466,7 +486,7 @@ extension ProStretchFolderPlugin {
                     try AVAudioSession.sharedInstance().setActive(true)
                     try engine.start()
                 } catch {
-                    NSLog("[ProStretchFolder] keep-alive engine failed: %@", String(describing: error))
+                    ProStretchLog.add("audio: the keep-alive silence could not start: \(error.localizedDescription)")
                 }
             }
         } else if let engine = keepAlive, engine.isRunning {
@@ -502,6 +522,8 @@ extension ProStretchFolderPlugin {
         nc.addObserver(self, selector: #selector(audioInterruption(_:)), name: AVAudioSession.interruptionNotification, object: session)
         nc.addObserver(self, selector: #selector(audioRouteChanged(_:)), name: AVAudioSession.routeChangeNotification, object: session)
         nc.addObserver(self, selector: #selector(engineConfigChanged(_:)), name: .AVAudioEngineConfigurationChange, object: nil)
+        nc.addObserver(self, selector: #selector(audioServicesReset(_:)), name: AVAudioSession.mediaServicesWereResetNotification, object: session)
+        nc.addObserver(self, selector: #selector(appWillLeave(_:)), name: UIApplication.willResignActiveNotification, object: nil)
     }
 
     /// A call, alarm or voice assistant interrupted the app's session (it "mixes with others", so other apps playing music / video do not interrupt it).
@@ -517,13 +539,32 @@ extension ProStretchFolderPlugin {
                 self.interrupted = self.wantsPlaying
             } else {
                 let options = AVAudioSession.InterruptionOptions(rawValue: (info[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0)
-                let was = self.interrupted
                 self.interrupted = false
-                if was, self.wantsPlaying, options.contains(.shouldResume) {
+                if self.wantsPlaying, options.contains(.shouldResume) {       // does nothing where the song has already carried on
                     self.setKeepAlive(true)
                     self.tellPage("resume")
                 }
             }
+        }
+    }
+
+    /// The user is leaving the app while a song plays: note a silence that is not running, for a song that stops in the background.
+    /// It can have been stopped without anything restarting it: an interruption that ended without "you may resume", or the page closing a sound card (WebKit bug 205599).
+    /// Only noted, not restarted: starting it can make the page's sound drop out
+    @objc fileprivate func appWillLeave(_ note: Notification) {
+        guard wantsPlaying, let engine = keepAlive, !engine.isRunning else { return }
+        ProStretchLog.add("audio: leaving while a song plays, the keep-alive silence is not running")
+    }
+
+    /// the system's audio service was restarted: the old engine is unusable and the session has lost its category. Both are set up again (the category first: activated without
+    /// "mixes with others" the session would interrupt the page's sound), and the page declares its own session again
+    @objc fileprivate func audioServicesReset(_ note: Notification) {
+        DispatchQueue.main.async {
+            ProStretchLog.add("audio: the system restarted its audio service")
+            self.keepAlive = nil
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            if self.wantsPlaying { self.setKeepAlive(true) }
+            self.tellPage("session")
         }
     }
 

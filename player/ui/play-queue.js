@@ -41,6 +41,20 @@ export class PlayQueue extends Part {
     this.rebuildOrder();
     if (this.upcoming(1)[0] !== before) this.loader.rearmPrefetch();
   }
+  /**
+   * The folder was read again: songs were added or are gone (before = the list as it was, which the order's ids still mean). The order follows the list;
+   * a shuffled order is not mixed again: what has been played and what comes next stay, and the added songs land at random places among what is still to come
+   */
+  songsChanged(before) {
+    if (!this.flags().shuffle) this.rebuildOrder();
+    else {
+      const here = new Set(this.lib.tracks), list = this.#order.map((id) => before[id]).filter((t) => here.has(t)), had = new Set(list);
+      const from = list.indexOf(this.loader.current) + 1;
+      for (const t of viewTracks(this.lib.tracks, { dir: this.playDir, deep: true })) if (!had.has(t)) list.splice(from + Math.floor(Math.random() * (list.length - from + 1)), 0, t);
+      this.#order = list.map((t) => t.id);
+    }
+    if (this.loader.prefetch && this.loader.prefetch.track !== this.nextPlayable(1)) this.loader.rearmPrefetch();
+  }
   /** the next few songs to play (in play order) */
   upcoming(n) {
     const out = [];

@@ -1,5 +1,5 @@
 // song list: loading, BPM measurement, sorting, search, folders, cached analysis
-import { assert, boot, SONGS, titles, until, row, stored } from "./util.mjs";
+import { assert, boot, SONGS, titles, until, row, stored, play, near } from "./util.mjs";
 
 export default (test) => {
   test("start-up: a blank page without songs, no errors", async ({ page, open }) => {
@@ -170,5 +170,112 @@ export default (test) => {
     await until(page, () => /未检测到|没测出/.test(document.querySelector("#bpmBadge").textContent), "the top bar says not detected");
     const rowText = await page.eval(() => [...document.querySelectorAll("#list .track")].find((r) => r.querySelector(".t-title").textContent === "flat").getAttribute("aria-label"));
     assert.match(rowText, /未检测到|没测出/, "the row's spoken label says so too");
+  });
+  // a folder that can be read again: what is in it now is window.__dir (see files.rescan in library/sources.js)
+  const openFolder = (page, specs) => page.eval(async (specs) => {
+    window.__make = (list) => list.map((s) => T.file(s.name, { sec: 6, ...s }, s.path));
+    window.__dir = specs;
+    const files = window.__make(specs); files.rescan = async () => window.__make(window.__dir);
+    await window.__player.loadFiles(files);
+  }, specs);
+  const comeBack = (page, specs) => page.eval((specs) => { window.__dir = specs; window.dispatchEvent(new Event("focus")); }, specs);
+  const inM = (...names) => names.map((n) => ({ name: `${n}.wav`, path: `M/${n}.wav` }));
+  const marked = (page) => page.eval(() => [...document.querySelectorAll("#list .track.fresh .t-title")].map((e) => e.textContent).join());
+  test("back in the app: songs added to the folder appear, marked as new, with a notice; the mark goes once the song plays, and stays gone", async ({ page, open }) => {
+    await open();
+    await openFolder(page, inM("a", "c"));
+    assert.equal(await marked(page), "", "first opening: nothing is marked");
+    await play(page, "c");
+    await comeBack(page, inM("a", "b", "c", "d"));
+    await until(page, () => document.querySelectorAll("#list .track").length === 4, "the added songs are listed");
+    assert.deepEqual(await titles(page), ["a", "b", "c", "d"]); assert.equal(await marked(page), "b,d");
+    const s = await page.eval(() => ({ toast: document.querySelector("#islandText").textContent, shown: document.querySelector("#island").classList.contains("show"), playing: window.__player.player.playing, cur: document.querySelector("#list .track.current .t-title").textContent, order: window.__player.order.length, label: document.querySelector("#list .track.fresh").getAttribute("aria-label") }));
+    assert.equal(s.toast, "发现 2 首新歌曲"); assert.ok(s.shown); assert.ok(s.playing, "the song playing goes on"); assert.equal(s.cur, "c"); assert.equal(s.order, 4); assert.match(s.label, /新歌曲/);
+    await play(page, "b");
+    await until(page, () => !document.querySelector("#list .track.current").classList.contains("fresh"), "the mark of the song playing goes");
+    assert.equal(await marked(page), "d");
+    await open();
+    await openFolder(page, inM("a", "b", "c", "d", "e"));
+    assert.equal(await marked(page), "d,e", "after reopening: the unplayed one and the one added meanwhile");
+  });
+  test("back in the app: the song playing stays although its file is gone, others leave; nothing readable leaves the list alone", async ({ page, open, sleep }) => {
+    await open();
+    await openFolder(page, inM("a", "b", "c"));
+    await play(page, "b");
+    await comeBack(page, inM("c"));
+    await until(page, () => document.querySelectorAll("#list .track").length === 2, "a has left");
+    assert.deepEqual(await titles(page), ["b", "c"]);
+    await comeBack(page, []);
+    await sleep(900);
+    assert.deepEqual(await titles(page), ["b", "c"]);
+    await page.click("#next");
+    await until(page, () => window.__player.current.title === "c" && window.__player.player.playing, "next goes to c");
+  });
+  test("back in the app: the folder being viewed, the search and the shuffled order stay; a folder with new songs is marked until they have played", async ({ page, open, sleep }) => {
+    await open();
+    const x = (n, dir) => ({ name: `${n}.wav`, path: `M/${dir}/${n}.wav` }), base = [x("p1", "P"), x("p2", "P"), x("q1", "Q"), x("q2", "Q")];
+    await openFolder(page, base);
+    await page.eval(() => window.__player.setMode("shuffle"));
+    await page.click(await row(page, "P"));
+    await until(page, () => window.__player.view.dir === "M/P", "inside P");
+    await sleep(500);
+    await play(page, "p1");
+    const order = () => page.eval(() => window.__player.order.map((i) => window.__player.lib.tracks[i].title));
+    const before = await order();
+    await comeBack(page, [...base, x("p0", "P"), x("q0", "Q")]);
+    await until(page, () => window.__player.lib.tracks.length === 6, "added");
+    assert.equal(await page.eval(() => window.__player.view.dir), "M/P"); assert.equal(await marked(page), "p0");
+    const after = await order();
+    assert.deepEqual(after.filter((t) => t !== "p0"), before, "the order of the others is unchanged"); assert.ok(after.indexOf("p0") > after.indexOf("p1"), "the new one is still to come");
+    await page.click("#list .track.folder.up");
+    await until(page, () => document.querySelectorAll("#list .track.folder.fresh").length === 2, "both folders are marked");
+    assert.match(await page.eval(() => document.querySelector("#list .track.folder .t-artist").textContent), /3 首歌曲 · 1 首新歌曲/);
+    await page.eval(() => window.__player.playTrack(T.track("p0")));
+    await until(page, () => document.querySelectorAll("#list .track.folder.fresh").length === 1, "P's mark goes with its last new song");
+    await page.eval(() => { const s = document.querySelector("#search"); s.value = "q"; s.oninput(); });
+    await until(page, () => document.querySelectorAll("#list .track").length === 3, "search");
+    await comeBack(page, [...base, x("p0", "P"), x("q0", "Q"), x("q9", "Q")]);
+    await until(page, () => document.querySelectorAll("#list .track").length === 4, "the search takes in the added song");
+  });
+  test("back in the app: scrolled down, the rows in view stay where they are when songs are added above", async ({ page, open, sleep }) => {
+    await open();
+    const many = Array.from({ length: 40 }, (_, i) => `s${String(i).padStart(2, "0")}`);
+    await openFolder(page, inM(...many));
+    await page.eval(() => { document.querySelector("#list").scrollTop = 1200; });
+    await sleep(300);
+    const y = () => page.eval(() => [...document.querySelectorAll("#list .track")].find((r) => r.querySelector(".t-title").textContent === "s20").getBoundingClientRect().top);
+    const was = await y();
+    await comeBack(page, inM("a1", "a2", "a3", ...many));
+    await until(page, () => document.querySelectorAll("#list .track").length === 43, "added above");
+    await sleep(900);
+    near(await y(), was, 2, "the row's place on screen");
+  });
+  test("back in the app: a folder row held down while songs are added still opens; the focus stays on a folder's row", async ({ page, open, sleep }) => {
+    await open();
+    const x = (n, dir) => ({ name: `${n}.wav`, path: `M/${dir}/${n}.wav` }), base = [x("p1", "P"), x("q1", "Q")];
+    await openFolder(page, base);
+    await page.eval(() => T.analyzed());
+    await page.eval(() => T.until(async () => { const y = () => document.querySelector("#list .track.folder").getBoundingClientRect().top, was = y(); await T.sleep(700); return y() === was && !document.querySelector(".scan")?.offsetHeight; }));      // the "Analyzing" line above the rows has left
+    const at = await page.center("#list .track.folder");
+    await page.mouse("mouseMoved", at.x, at.y, { buttons: 0 }); await page.mouse("mousePressed", at.x, at.y);
+    await comeBack(page, [...base, x("p2", "P")]);
+    await sleep(500);
+    await page.mouse("mouseReleased", at.x, at.y);
+    await until(page, () => window.__player.view.dir === "M/P" && window.__player.lib.tracks.length === 3, "the folder opens, and the song is added");
+    await page.click("#list .track.folder.up");
+    await until(page, () => document.querySelectorAll("#list .track.folder").length === 2, "back at the top");
+    await page.eval(() => document.querySelectorAll("#list .track.folder")[1].focus());
+    await comeBack(page, [...base, x("p2", "P"), x("q2", "Q")]);
+    await until(page, () => window.__player.lib.tracks.length === 4, "added");
+    assert.equal(await page.eval(() => document.activeElement.querySelector(".t-title")?.textContent), "Q");
+  });
+  test("a folder without songs says so, until songs are put into it", async ({ page, open }) => {
+    await open();
+    await openFolder(page, []);
+    await page.eval(async () => { const files = [new File(["x"], "cover.jpg")]; files.rescan = async () => window.__make(window.__dir); await window.__player.loadFiles(files); });
+    assert.equal(await page.eval(() => document.querySelector("#status").classList.contains("warn")), true);
+    await comeBack(page, inM("a"));
+    await until(page, () => document.querySelectorAll("#list .track").length === 1, "the song appears");
+    assert.doesNotMatch(await page.eval(() => document.querySelector("#status").textContent), /未找到/);
   });
 };

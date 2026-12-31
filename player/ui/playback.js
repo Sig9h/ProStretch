@@ -147,7 +147,7 @@ export class Playback extends Part {
     this.#reviving = true;
     const pos = this.player.position || 0, loop = this.detailView.loopState();
     diagNote(`audio: sound card ${ctx.state}, opening a new one (${why}) at ${pos.toFixed(1)} s`);
-    this.player.destroy();
+    this.player.destroy(); this.player.renewSession();
     this.loader.playTrack(t, { autoplay: this.#wantPlaying }).then(() => {
       if (this.loader.current !== t) return;
       this.detailView.restoreLoop(loop);                           // loading a song clears its A–B loop: the same song carries on with it
@@ -201,6 +201,8 @@ export class Playback extends Part {
   syncMediaState() { this.media.syncState(); }
   syncPositionState() { this.media.syncPosition(); }
   queueMediaSync(force = false, state = false, delay = 300) { this.media.queue(force, state, delay); }
+  /** the system refuses sound while the app is in the background: still wanted, the lock screen shows "play", and returning to the app carries on */
+  hold() { this.media.hold(this.player.ctx); }
   /** carry on playing (the opposite of halt: after adjusting loop points and the like, back to playing as before) */
   resume() { this.#wantPlaying = true; this.player.init().then(() => { if (this.player.length && this.#wantPlaying) { this.player.play(); this.metro.resync(); } }); this.nowBar.updatePlayIcon(); this.syncMediaState(); }
   /** whether the user wants it to be playing (set on song change by whether it should autoplay) */

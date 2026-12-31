@@ -12,6 +12,7 @@
 // A folder chosen in the app also has a copy that travels with it (folderDb, see folder-db.js): what IndexedDB lacks is filled in from there, and new results are written there too.
 import { readMeta, thumbnail } from "./tags.js";
 import { NO_BEAT } from "./folder-db.js";
+import { NewSongs } from "./new-songs.js";
 import { cacheKey, decodeWhole, releaseBuffers, stereoOf } from "../core.js";
 import { openChunked, canChunk } from "../audio/chunked.js";
 import { openNativePcm, canNativePcm } from "../audio/native-pcm.js";
@@ -155,14 +156,17 @@ function decimate(channels, sampleRate) {
 function newTrack(file, id) {
   const path = file.webkitRelativePath || file.name;
   return { id, file, key: cacheKey(file), path, dir: dirOf(path), title: file.name.replace(/\.[^.]+$/, ""), artist: "", thumb: null, tagBpm: null,
-           detectedBpm: null, bpm: null, anchor: null, beatsPerBar: 4, barOffset: null, halfShift: false, beats: null, energy: null, lufs: null, duration: null, status: "new", meta: false, error: "" };
+           detectedBpm: null, bpm: null, anchor: null, beatsPerBar: 4, barOffset: null, halfShift: false, beats: null, energy: null, lufs: null, duration: null, status: "new", meta: false, error: "", fresh: false };
 }
+/** the songs among these files */
+const songsOf = (files) => [...files].filter((f) => AUDIO.test(f.name) && !f.name.startsWith("._"));
+const byPath = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 /**
  * Songs opened only to be processed (exported, separated): the same kind of object as a song in the list, but outside it. The list, the queue and what is playing stay as they are.
  * Title, artist and cover are read from the file; nothing is analysed or stored. Files that are not audio are left out
  */
 export async function standaloneTracks(fileList) {
-  const files = [...fileList].filter((f) => AUDIO.test(f.name) && !f.name.startsWith("._"));
+  const files = songsOf(fileList);
   const out = files.map((file) => newTrack(file, -1));
   let next = 0;
   const reader = async () => {                              // a few at a time, like the library's own tag queue
@@ -184,29 +188,72 @@ export class Library {
     this.options = { halfBeat: false, octave: true };
     this.pool = new Pool(workers);
     this.tracks = [];
-    this.onchange = null;          // (track | null): one song changed / the whole list changed. One slot, for the list itself; anyone else listens with onChange()
+    this.onchange = null;          // (track | null, diff): one song changed / the whole list changed (diff: only when it was brought up to date, see refresh). One slot, for the list itself; anyone else listens with onChange()
     this._listeners = [];
     this._metaQueue = []; this._metaActive = 0;
     this._queue = []; this._decoding = false;
     this._pending = new Map();     // song (track object) → its analysis Promise. Not keyed by index: indices repeat after a new batch of songs, and a new song would wait on an old song's promise
     this._gen = 0;
     this.folderDb = null;          // the folder chosen in the app: the library file that travels with it (see folder-db.js); set from outside before a new batch
+    this.newSongs = new NewSongs();      // which songs turned up since the folder was last opened and have not been played (track.fresh)
   }
 
-  /** a new batch of files (a folder or a multi-selection): keep the audio files, sort by path, use the cache first, queue whatever is not cached */
+  /** a new batch of files (a folder or a multi-selection): keep the audio files, sort by path, use the cache first, queue whatever is not cached. Returns how many songs are new since this folder was last opened */
   async setFiles(fileList) {
     const gen = ++this._gen;
-    const all = [...fileList];
-    const files = all.filter((f) => AUDIO.test(f.name) && !f.name.startsWith("._"));
-    files.sort((a, b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, { numeric: true }));
+    const files = songsOf(fileList);
+    files.sort((a, b) => byPath(a.webkitRelativePath || a.name, b.webkitRelativePath || b.name));
     this._queue = []; this._metaQueue = [];
     this.tracks = files.map((file, i) => newTrack(file, i));
     this._changed(null);
+    if (this.folderDb) this.folderDb.attach(this.tracks);
+    const [cached, found] = await Promise.all([cacheGetMany(this.tracks.map((t) => t.key)), this.newSongs.open(this.tracks)]);
+    if (gen !== this._gen) return 0;          // another batch arrived meanwhile
+    this._restore(this.tracks, cached);
+    this._changed(null);
+    this._pumpMeta();
+    this._pump();
+    return found;
+  }
+
+  /**
+   * The same folder was read again: take in what changed. Songs that are still there stay the same objects (what is known about them, and the one playing, carry on); a file whose content changed is a song read afresh.
+   * partial: the folder could not be read completely, so songs missing from it stay. keep(t): this song stays as it is even if its file is gone or changed (the one playing).
+   * prepare(added): called once the added songs are in place, before anyone is told.
+   * Returns null when nothing changed (nor when there is no song at all: a drive that is not connected should not empty the list), otherwise { added, gone, before (the previous list), found (how many of the added are new) }, which is also what the listeners get
+   */
+  async refresh(fileList, { partial = false, keep = () => false, prepare = null } = {}) {
+    const gen = this._gen, files = songsOf(fileList);
+    if (!files.length) return null;
+    const keys = new Set(this.tracks.map((t) => t.key)), unknown = files.filter((f) => !keys.has(cacheKey(f))).map((f) => newTrack(f, -1));
+    const cached = await cacheGetMany(unknown.map((t) => t.key));
+    if (gen !== this._gen) return null;
+    // from here on nothing waits, so the list cannot change halfway
+    const before = this.tracks, now = new Map(files.map((f) => [f.webkitRelativePath || f.name, cacheKey(f)])), stays = (t) => now.get(t.path) === t.key || keep(t) || (partial && !now.has(t.path));
+    const next = before.filter(stays), held = new Set(next.map((t) => t.path));
+    const added = unknown.filter((t) => !held.has(t.path)), gone = before.filter((t) => !stays(t));
+    if (!added.length && !gone.length) return null;
+    next.push(...added); next.sort((a, b) => byPath(a.path, b.path));
+    next.forEach((t, i) => { t.id = i; });
+    this.tracks = next;
+    const here = new Set(next);
+    this._queue = this._queue.filter((t) => here.has(t) || t._waiters); this._metaQueue = this._metaQueue.filter((t) => here.has(t));
+    // (a song kept although its file is gone takes no entry: if the file was moved, its entry goes on with the song at the new place)
+    if (this.folderDb) this.folderDb.attach(next.filter((t) => partial || now.has(t.path)));
+    const found = this.newSongs.add(added);
+    this._restore(added, added.map((t) => cached[unknown.indexOf(t)]));
+    if (prepare) prepare(added);
+    const diff = { added, gone, before, found };
+    this._changed(null, diff);
+    this._pumpMeta();
+    this._pump();
+    return diff;
+  }
+
+  /** fill these songs in from what is stored (cached[i] = the cache entry of tracks[i], and the folder's library file); whatever is missing is queued */
+  _restore(tracks, cached) {
     const db = this.folderDb;
-    if (db) db.attach(this.tracks);
-    const cached = await cacheGetMany(this.tracks.map((t) => t.key));
-    if (gen !== this._gen) return;            // another batch arrived meanwhile
-    for (const [i, t] of this.tracks.entries()) {
+    for (const [i, t] of tracks.entries()) {
       const c = cached[i];
       if (c && c.v === CACHE_VERSION) {
         if (c.meta && c.metaV === META_VERSION) { Object.assign(t, { title: c.title, artist: c.artist, thumb: c.thumb, tagBpm: c.tagBpm ?? null }); t.meta = true; }
@@ -218,9 +265,6 @@ export class Library {
       if (!t.meta) this._metaQueue.push(t);
       if (t.status === "new") { t.status = "queued"; this._queue.push(t); }
     }
-    this._changed(null);
-    this._pumpMeta();
-    this._pump();
   }
 
   /** whether a stored analysis result (from IndexedDB or the folder) is still usable: finished, and measured with the current options */
@@ -386,9 +430,9 @@ export class Library {
    * finish a while later, and their ids (id = position in the list) repeat those of the new batch; reporting them anyway would make the UI find a row of the new list by that id
    * and write the old song's title, cover and BPM onto it (while tapping it plays the new song). Results are still cached as usual (useful the next time that folder is opened)
    */
-  _changed(t) {
+  _changed(t, diff = null) {
     if (t && this.tracks[t.id] !== t) return;
-    for (const fn of [this.onchange, ...this._listeners]) if (fn) try { fn(t); } catch (e) { console.error(e); }      // one listener failing does not keep the others from hearing
+    for (const fn of [this.onchange, ...this._listeners]) if (fn) try { fn(t, diff); } catch (e) { console.error(e); }      // one listener failing does not keep the others from hearing
   }
   /** listen for changes: fn(track | null), as onchange gets them. Any number may listen; returns a function that stops this one */
   onChange(fn) {

@@ -9,7 +9,7 @@
 //   media.resume()             resume after an interruption
 //
 // Everything needed is asked for when needed (current() / wantPlaying() / tempo()): this class does not store "which song is playing" itself.
-import { nativeKeepAlive, nativeNowPlaying, isNative, platform } from "./native.js";
+import { nativeKeepAlive, nativeNowPlaying, isIos, isNative, platform } from "./native.js";
 import { note as diagNote } from "./diag.js";
 import { wavHeader } from "../audio/wav.js";
 
@@ -41,7 +41,8 @@ export class MediaControls {
     this.artCache = new Map();
     this.defaultArt = null;
     this.syncTimer = 0; this.syncForce = false; this.syncStateFlag = false;
-    this.silentEl = null; this.silentLen = 0; this.pendingSeek = null;
+    this.silentEl = null; this.silentLen = 0; this.pendingSeek = null; this.silentIdle = 0; this.silentFails = 0; this.silentSwaps = 0; this.silentTaken = false;
+    this.leftAt = 0; this.lostOnLeaving = false;
     this.positionTimer = 0;
     // Android app: the system audio controls come from the native side (see nativeNowPlaying in native.js). The cover is only sent when it changes (a few tens of KB per image, not cheap over the bridge)
     this.nowArt = { id: "", src: null }; this.nowArtSent = null;
@@ -124,8 +125,17 @@ export class MediaControls {
     clearTimeout(this.syncTimer); this.syncTimer = 0;
     const force = this.syncForce, state = this.syncStateFlag; this.syncForce = this.syncStateFlag = false;
     this.syncSilent(force);
-    if (state && "mediaSession" in navigator) { const want = this.wantPlaying() && !this.held ? "playing" : "paused"; if (navigator.mediaSession.playbackState !== want) this.prof("ms.state", () => { navigator.mediaSession.playbackState = want; }); }
+    if (state) this._declare(this.wantPlaying() && !this.held ? "playing" : "paused");
     this._pushPosition();
+  }
+  /**
+   * Tell the system playing / paused. On iOS "playing" only while the silent element plays: said without it, WebKit counts the media session as a sound of its own,
+   * and from then on calls the "pause" handler at every interruption (see _pauseKey). Once the element starts, its "playing" event says it
+   */
+  _declare(want) {
+    if (!("mediaSession" in navigator) || navigator.mediaSession.playbackState === want) return;
+    if (want === "playing" && isIos() && (!this.silentEl || this.silentEl.paused)) return;
+    this.prof("ms.state", () => { navigator.mediaSession.playbackState = want; });
   }
   /** playing / stopped changed */
   syncState() {
@@ -155,23 +165,12 @@ export class MediaControls {
     const player = this.player, current = this.current(), wantPlaying = this.wantPlaying(), prof = this.prof;
     if (!wantPlaying) this.held = false;                                                        // a real pause ends "held" (see hold)
     const dur = player.duration || (current && current.duration) || 0;
-    if (!this.silentEl) {
-      this.silentEl = new Audio();
-      this.silentEl.setAttribute("playsinline", ""); this.silentEl.preload = "auto";
-      // no "preserve pitch" algorithm when the speed changes: this is inaudible silence, and that algorithm would only be wasted work (the system reconfigures it on every speed change)
-      try { this.silentEl.preservesPitch = false; this.silentEl.webkitPreservesPitch = false; } catch { /* old browsers lack this switch */ }
-      this.silentEl.addEventListener("error", () => diagNote(`audio: the silent element cannot load (${this.silentEl.error ? this.silentEl.error.message : "no reason given"}): no media keys`));
-      this.silentEl.addEventListener("play", () => this.registerActions());
-      this.silentEl.addEventListener("playing", () => this.registerActions());                                // it just became "now playing": see registerActions
-      this.silentEl.addEventListener("ended", () => { if (this.wantPlaying()) this.syncSilent(true); });     // reached its end (the song is longer than estimated): keep aligning
-      // Aligning the position before it has loaded: remember the last requested target (pendingSeek) and align once it has loaded.
-      // A "fire once" listener cannot be attached every time: if the element never finishes loading (in some environments the silent element cannot load) none of them fire and they keep piling up.
-      this.silentEl.addEventListener("loadedmetadata", () => { const seek = this.pendingSeek; this.pendingSeek = null; if (seek) seek(); });
-    }
+    if (!this.silentEl) this._makeSilent();
     const silentEl = this.silentEl;
     if (this.silentLen < dur + 5 || !silentEl.src) {                                           // not long enough: regenerate at the song's length (at least 10 minutes)
       const len = Math.max(600, Math.ceil((dur + 60) / 60) * 60);
       if (silentEl.src) URL.revokeObjectURL(silentEl.src);
+      if (silentEl.networkState !== 0) this.silentSwaps++;         // this empties the element too: see "emptied" in _makeSilent
       prof("sil.src", () => { silentEl.src = URL.createObjectURL(silentWav(len)); }); this.silentLen = len; force = true;
     }
     const el = silentEl, pos = Math.max(0, Math.min(this.silentLen - 1, player.position || 0));
@@ -180,7 +179,50 @@ export class MediaControls {
     const seek = () => { const off = prof("sil.time", () => Math.abs(el.currentTime - pos)); if (force || off > 0.75) prof("sil.seek", () => { try { el.currentTime = pos; } catch { /* cannot seek yet */ } }); };
     if (el.readyState >= 1) { this.pendingSeek = null; seek(); } else this.pendingSeek = seek;
     // do not call again when it is already playing / already stopped
-    if (wantPlaying && !this.held) { if (el.paused) prof("sil.play", () => el.play().catch(() => {})); } else if (!el.paused) prof("sil.pause", () => el.pause());
+    if (wantPlaying && !this.held) { if (el.paused && (force || !this.silentTaken)) prof("sil.play", () => this._playSilent()); } else if (!el.paused) prof("sil.pause", () => el.pause());
+  }
+  _makeSilent() {
+    this.silentEl = new Audio();
+    this.silentEl.setAttribute("playsinline", ""); this.silentEl.preload = "auto";
+    // no "preserve pitch" algorithm when the speed changes: this is inaudible silence, and that algorithm would only be wasted work (the system reconfigures it on every speed change)
+    try { this.silentEl.preservesPitch = false; this.silentEl.webkitPreservesPitch = false; } catch { /* old browsers lack this switch */ }
+    this.silentEl.addEventListener("error", () => diagNote(`audio: the silent element cannot load (${this.silentEl.error ? this.silentEl.error.message : "no reason given"}): no media keys`));
+    this.silentEl.addEventListener("play", () => this.registerActions());
+    // Paused from outside while the song goes on: outside iOS (where the sound card is interrupted too) that is another app taking the audio focus. It keeps it until the user does something here
+    // or the browser starts the element again: starting it unasked would stop the other app's sound
+    this.silentEl.addEventListener("pause", () => { const el = this.silentEl; if (!isIos() && el.paused && !el.ended && this.wantPlaying() && !this.held) this.silentTaken = true; });
+    this.silentEl.addEventListener("playing", () => { this.silentTaken = false; this.registerActions(); if (this.wantPlaying() && !this.held) this._declare("playing"); });      // it just became "now playing": see registerActions
+    this.silentEl.addEventListener("ended", () => { if (this.wantPlaying()) this.syncSilent(true); });     // reached its end (the song is longer than estimated): keep aligning
+    // Emptied though its file was not changed here: WebKit's sound process was restarted and the element loads again. That is the only sign of it: the sound card keeps saying "running",
+    // but the new process has forgotten the "playback" session, and the song would stop every time the app is left (see renewSession in player.js)
+    this.silentEl.addEventListener("emptied", () => {
+      this.silentTaken = false;
+      if (this.silentSwaps > 0) { this.silentSwaps--; return; }
+      diagNote(`audio: the system restarted the page's sound, declaring playback again · ${this.snapshot()}`);
+      this.player.renewSession();
+    });
+    // Aligning the position before it has loaded: remember the last requested target (pendingSeek) and align once it has loaded.
+    // A "fire once" listener cannot be attached every time: if the element never finishes loading (in some environments the silent element cannot load) none of them fire and they keep piling up.
+    this.silentEl.addEventListener("loadedmetadata", () => { const seek = this.pendingSeek; this.pendingSeek = null; if (seek) seek(); });
+  }
+  /** start the silent element; a refusal is written to the diagnostic log once, until it plays again (see keepSilent) */
+  _playSilent() {
+    this.silentEl.play().then(() => { this.silentFails = 0; }, (err) => {
+      if (err && err.name === "AbortError") return;             // stopped again before it started
+      if (++this.silentFails === 1) diagNote(`audio: the silent element was refused (${err ? err.name : "no reason given"}) · ${this.snapshot()}`);
+    });
+  }
+  /**
+   * The song sounds but the silent element stands still: start it again. Nothing is wrong to hear, but without it the page has no lock-screen controls.
+   * It gets there when play() was refused (a browser that wants a tap first) or the system paused it alone. Called every second in the foreground, and within every tap, since that is when a browser that refused allows it.
+   * Not in the background, and not after another app took the audio focus (silentTaken): starting it then could take the sound back from that app
+   */
+  keepSilent(tap = false) {
+    const el = this.silentEl, ctx = this.player.ctx;
+    if (document.hidden || !el || !el.paused || el.ended || !this.wantPlaying() || this.held || !this.player.playing || !ctx || ctx.state !== "running") { this.silentIdle = 0; return; }
+    // two checks in a row: it may be just about to start. Still not playing after a few tries: every five seconds is enough
+    if (!tap && (this.silentTaken || ++this.silentIdle < 2 || (this.silentIdle > 6 && this.silentIdle % 5))) return;
+    this.syncSilent(true);
   }
   /** position / speed changed (seek, tempo change): batched before telling the system in the app, on the spot in the browser */
   syncPosition() {
@@ -239,8 +281,9 @@ export class MediaControls {
     nativeKeepAlive(true);
     this.syncSilent(true);
     if (!player.playing && player.length) { player.play(); this.resync(); }
-    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+    this._declare("playing");
     if (tries > 0) this.resumeTimer = setTimeout(() => { if (this.wantPlaying() && (ctx.state !== "running" || (this.silentEl && this.silentEl.paused))) this.resume(tries - 1); }, 700);
+    else this.resumeTimer = setTimeout(() => this.hold(ctx), 700);                 // refused every time: in the background the lock screen shows "play" again, for another try
   }
 
   /** one line for the diagnostic log: what the sound card, the player and the silent element each say right now */
@@ -263,11 +306,33 @@ export class MediaControls {
     set("seekbackward", null); set("seekforward", null);
     // we think it is still playing (wantPlaying) but the system stopped it (another app's sound interrupted it): the lock screen shows "play", and pressing it must resume.
     set("play", () => { key("play"); if (!this.wantPlaying()) this.togglePlay(); else this.resume(); });
-    // "held" (see hold): the song is already silent, so a pause key can only mean "carry on" (the system may still have drawn the pause icon)
-    set("pause", () => { key("pause"); if (this.held) this.resume(); else if (this.wantPlaying()) this.togglePlay(); });
+    // "held" (see hold): the song is already silent, so a pause key means "carry on" (the system may still have drawn the pause icon). On iOS only once the interruption is over: until then
+    // it cannot be told from WebKit's own call (see _pauseKey), and missing a press does less harm than taking the sound from another app. "play" always carries on
+    set("pause", () => { key("pause"); this._pauseKey(); });
     set("nexttrack", () => { key("next"); this.next(); });
     set("previoustrack", () => { key("previous"); this.prev(); this.resume(); });
     set("seekto", (d) => { if (d && d.seekTime != null) this.seek(d.seekTime); });
+  }
+  /**
+   * "pause" from the system. On iOS it is not always a key: WebKit also calls this handler when another app's sound interrupts the page (WebKit bug 305592). Taken for a key,
+   * the song would count as paused by the user and never carry on; while held, it would take the sound back from the other app.
+   * The two are told apart by the silent element: after a key it still plays, an interruption has already stopped it. If it stands still, a moment later the sound card says which it was
+   */
+  _pauseKey() {
+    const act = () => { if (this.held) this.resume(); else if (this.wantPlaying()) this.togglePlay(); };
+    if (!isIos()) { act(); return; }
+    const later = new MessageChannel();                           // a task later (a timer could take a second in the background)
+    later.port1.onmessage = () => {
+      later.port1.close();
+      if (this.silentEl && !this.silentEl.paused) { act(); return; }
+      setTimeout(() => {
+        const ctx = this.player.ctx, session = navigator.audioSession;
+        if (!((ctx && ctx.state === "interrupted") || (session && session.state === "interrupted"))) { act(); return; }
+        diagNote(`audio: that was an interruption, not a key · ${this.snapshot()}`);
+        this.hold(ctx);
+      }, 200);
+    };
+    later.port2.postMessage(0);
   }
   /**
    * Make the silent element the page's most recently started sound again, so the system sends its keys to the handlers above.
@@ -293,6 +358,10 @@ export class MediaControls {
     if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
     if (this.silentEl && !this.silentEl.paused) this.silentEl.pause();
   }
+  /** the sound card stopped within moments of the app being left: the session may only be allowed to sound in the foreground (see renewSession in player.js), it is declared again on return */
+  _lost(ctx) {
+    if (document.hidden && this.wantPlaying() && ctx === this.player.ctx && ctx.state !== "closed" && performance.now() - this.leftAt < 4000) this.lostOnLeaving = true;
+  }
   /** events from the system: keys, interruption ended, back in the foreground */
   _listen() {
     // a key was pressed on the system controls (Android: notification, lock screen, headphones, relayed by the native side)
@@ -304,8 +373,16 @@ export class MediaControls {
       else if (e.action === "prev") this.prev();
       else if (e.action === "seek" && e.position >= 0) this.seek(e.position);
     });
-    document.addEventListener("visibilitychange", () => { if (!document.hidden && this.player.ctx) { diagNote(`audio: in front · ${this.snapshot()}`); report = 5; } if (!document.hidden) { this.registerActions(); this.resume(); } });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && this.lostOnLeaving) { this.lostOnLeaving = false; diagNote("audio: the song stopped as the app was left, declaring playback again"); this.player.renewSession(); } if (!document.hidden && this.player.ctx) { diagNote(`audio: in front · ${this.snapshot()}`); report = 5; } if (!document.hidden) { this.registerActions(); this.resume(); } });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) return;
+      this.leftAt = performance.now();
+      const ctx = this.player.ctx;
+      if (ctx && ctx.state === "interrupted") { clearTimeout(this.resumeTimer); this._lost(ctx); this.hold(ctx); }       // interrupted while the app was still in front (hold only acts in the background). Not when "suspended": that one may be starting.
+      // Attempts to resume that began in the foreground end here: in the background they would take the sound from the other app
+    });
     window.addEventListener("pageshow", () => this.resume());
+    window.addEventListener("click", () => this.keepSilent(true), true);
     // Safety net: we are still "playing", the app is in front of the user, but the sound card is stopped by the system (interrupted / suspended); try to reconnect once a second.
     // This happens on real devices: after a song change the sound card stays interrupted and the song is silent until the progress bar is dragged (seeking also triggers a resume).
     // only while visible: being stopped in the background usually means another app is making sound, so do not grab it then.
@@ -323,8 +400,10 @@ export class MediaControls {
       // this timer runs once a second; a long gap means the system had suspended the page (its keys and events waited until now)
       const gap = performance.now() - tick; tick = performance.now();
       if (gap > 5000) diagNote(`audio: the page was asleep for ${Math.round(gap / 1000)} s · ${this.snapshot()}`);
-      if (ctx && ctx !== watched) { watched = ctx; ctx.addEventListener("statechange", () => { diagNote(`audio: sound card ${ctx.state}${document.hidden ? " (in the background)" : ""}`); if (ctx.state === "running") { this.held = false; this.registerActions(); this.keysToSilent(); } else this.hold(ctx); }); stuck = 0; }
+      if (ctx && ctx !== watched) { watched = ctx; ctx.addEventListener("statechange", () => { diagNote(`audio: sound card ${ctx.state}${document.hidden ? " (in the background)" : ""}`); if (ctx.state === "running") { this.held = false; this.registerActions(); this.keysToSilent(); } else { if (document.hidden && ctx.state === "interrupted") clearTimeout(this.resumeTimer); this._lost(ctx); this.hold(ctx); } }); stuck = 0; }
       const now = performance.now(), running = !!ctx && ctx.state === "running";
+      if (running) this.held = false;                             // it runs again, also when the change itself was missed (a sound card opened since the last look)
+      this.keepSilent();
       if (report > 0 && !document.hidden && ctx) { report--; diagNote(`audio: ${this.snapshot()}`); }
       // should be playing, in front, the sound card runs, the song is loaded and not waiting for a seek, and still the position stands: the path from the engine to the sound card is dead
       if (running && !document.hidden && this.wantPlaying() && player.playing && player.length && !player.waitingForSeek && player.position === lastPos && player.position < player.duration - 1) {
@@ -340,15 +419,17 @@ export class MediaControls {
       if (reviveFails >= 5 && ++reviveSkip % 5) return;
       reviveFails++;
       if (reviveFails === 4 && rebuilt < 2 && this.revive && this.revive(`${still ? "running but silent" : ctx.state} for 4 s`)) { rebuilt++; reviveFails = 0; return; }
-      if (reviveFails === 2) { try { ctx.suspend().catch(() => {}); } catch { /* cannot suspend in this state */ } setTimeout(() => { if (this.player.ctx === ctx && this.wantPlaying()) ctx.resume().catch(() => {}); }, 200); }
+      if (reviveFails === 2) { try { ctx.suspend().catch(() => {}); } catch { /* cannot suspend in this state */ } setTimeout(() => { if (this.player.ctx === ctx && this.wantPlaying() && !document.hidden) ctx.resume().catch(() => {}); }, 200); }
       else ctx.resume().catch(() => {});
       if (this.silentEl && this.silentEl.paused) this.silentEl.play().catch(() => {});
       if (!player.playing && player.length) { player.play(); this.resync(); }
     }, 1000);
-    // What the app (iOS) tells the web page: resume = the interruption ended, carry on; pause = headphones unplugged / Bluetooth disconnected, stop as the system convention expects (otherwise it would play from the speaker)
+    // What the app (iOS) tells the web page: resume = the interruption ended, carry on; pause = headphones unplugged / Bluetooth disconnected, stop as the system convention expects (otherwise it would play from the speaker);
+    // session = the system restarted its audio service, which forgets every app's audio session: declare it again
     window.addEventListener("prostretchaudio", (e) => {
       diagNote(`audio: app says ${e.kind} · ${this.snapshot()}`);
       if (e.kind === "resume") this.resume();
+      else if (e.kind === "session") this.player.renewSession();
       else if (e.kind === "pause" && this.wantPlaying()) this.togglePlay();
     });
     this.registerActions();

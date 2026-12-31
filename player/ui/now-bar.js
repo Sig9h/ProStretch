@@ -37,13 +37,15 @@ export class NowBar extends Part {
   }
   /**
    * Switch the top bar to this song. Right after a song change (nowDir ≠ 0) it animates: the old cover and title slide out to one side and fade, the new ones slide in from the other.
+   * Not in the background: browsers hold animations still there, and the change would wait for the page to be looked at again.
    * fresh = false: the same song, only what is known about it changed (tags read, BPM measured): the text and cover are refreshed, the time and progress stay where they are
    */
   showNow(t, fresh = true) {
     queueMicrotask(() => this.sheets.renderFormantMode());      // the formant's "basic / advanced" follows the song playing
     const dir = this.nowDir; this.nowDir = 0;
+    document.title = `${t.title} · ProStretch`;                  // not after the animation: the title is what shows of a background tab
     const parts = [$("cover"), document.querySelector(".now"), $("bpmBadge")];
-    const still = !dir || matchMedia("(prefers-reduced-motion: reduce)").matches || typeof parts[0].animate !== "function";
+    const still = !dir || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches || typeof parts[0].animate !== "function";
     if (still) { this.fillNow(t, fresh); return; }
     const dx = 34 * dir, token = ++this.showToken;
     const out = parts.map((el) => el.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${-dx}px)`, opacity: 0 }], { duration: 140, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "forwards" }));
@@ -67,7 +69,6 @@ export class NowBar extends Part {
     // for songs whose cover has not been read yet (tags read in the background), leave the background alone: once read, blend straight from the previous song's colours to this one's;
     // otherwise it would switch to the "no cover" default and away again right after, looking like a flash
     if (t.thumb || t.meta) this.loader.prof("setAmbient", () => this.setAmbient(t.thumb || ""));
-    document.title = `${t.title} · ProStretch`;
     if (fresh) this.updateTime(0);
   }
   /** no song playing any more (a new batch of songs): top bar, BPM, progress bar and background all return to "Not Playing" */

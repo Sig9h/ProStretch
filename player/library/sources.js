@@ -4,6 +4,8 @@
 //   <input webkitdirectory> / multiple file selection (phones and other browsers): the UI takes input.files directly.
 //   in the app (the Capacitor shell): the native plugin shows the system folder picker and the native side remembers the folder (see native.js);
 // All return an array of File (NativeFile, which looks like File, in the app); each File has webkitRelativePath ("folder/subfolder/song.mp3"), which the library uses for sorting, the folder view, and cache keys.
+// A folder that can be read again without asking the user (picked or reopened here, or in the app) also comes with files.rescan(): the folder's files as they are now, or null when it may not be read any more.
+// partial = true on the result: some of the folder could not be read, so a file that is missing from it is not necessarily gone.
 
 import { isNative, nativePickFolder, nativeReopenFolder, nativeLastFolderName, nativeLastFolder } from "../platform/native.js";
 
@@ -33,6 +35,10 @@ async function meta(mode, fn) {
   } catch { return undefined; }
 }
 
+/** other things remembered about folders (which songs are new, see new-songs.js) */
+export const metaGet = (key) => meta("readonly", (s) => s.get(key));
+export const metaPut = (key, value) => meta("readwrite", (s) => s.put(value, key));
+
 export const canPickDirectory = () => isNative() || (typeof window !== "undefined" && typeof window.showDirectoryPicker === "function");
 
 /** the system folder picker; remember this folder */
@@ -40,7 +46,18 @@ export async function pickDirectory() {
   if (isNative()) return await nativePickFolder();
   const handle = await window.showDirectoryPicker({ id: "prostretch-music", mode: "read" });
   await meta("readwrite", (s) => s.put(handle, "lastDirectory"));
-  return await walkHandle(handle);
+  return await openHandle(handle);
+}
+/** the folder's files, with rescan (see the top of this file) */
+async function openHandle(handle) {
+  const files = await walkHandle(handle);
+  files.rescan = async () => {
+    if ((await handle.queryPermission({ mode: "read" })) !== "granted") return null;
+    const again = await walkHandle(handle);
+    if (again.missing) await handle.entries().next();      // files deleted meanwhile, or the whole drive gone? The latter fails here, so its songs are not taken for deleted
+    return again;
+  };
+  return files;
 }
 /** the name of the last folder (null if none remembered) */
 export async function lastDirectoryName() {
@@ -61,7 +78,7 @@ export async function reopenLastDirectory() {
   const handle = await meta("readonly", (s) => s.get("lastDirectory"));
   if (!handle) throw new Error("No remembered folder");
   if ((await handle.queryPermission({ mode: "read" })) !== "granted" && (await handle.requestPermission({ mode: "read" })) !== "granted") throw new Error("Permission denied");
-  try { return await walkHandle(handle); }
+  try { return await openHandle(handle); }
   catch (err) {
     if (err && err.name === "NotFoundError") { const e = new Error("The last folder can no longer be found"); e.name = "FolderGoneError"; throw e; }
     throw err;
@@ -72,8 +89,9 @@ async function walkHandle(dir, prefix = dir.name, out = []) {
     if (name.startsWith(".")) continue;
     const path = `${prefix}/${name}`;
     // one entry that cannot be read (deleted or locked while walking, no permission) is left out; only the chosen folder itself failing fails the walk
-    if (h.kind === "directory") await walkHandle(h, path, out).catch(() => {});
-    else { const file = await h.getFile().catch(() => null); if (file) out.push(withPath(file, path)); }
+    const left = (err) => { if (err && err.name === "NotFoundError") out.missing = true; else out.partial = true; return null; };
+    if (h.kind === "directory") await walkHandle(h, path, out).catch(left);
+    else { const file = await h.getFile().catch(left); if (file) out.push(withPath(file, path)); }
   }
   return out;
 }

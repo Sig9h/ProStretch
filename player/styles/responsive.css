@@ -29,7 +29,7 @@
   /* Hover effects only apply while "the mouse really is on the page": when switching to another program or taking a screenshot (⌘⇧4 takes over the mouse) the browser does not know the mouse left,
      and the last row hovered stays lit. When the window loses focus they collapse first (html.away) and come back as soon as the mouse moves in the page (see shell.js) */
   :root:not(.away) .track:hover { background: var(--fill3); }
-  :root:not(.away) .track.current:hover { background: var(--content-card); }
+  :root:not(.away) .track.current:hover { background: var(--playing-card); }
   :root:not(.away) .icon:hover, :root:not(.away) .step:hover { background: var(--fill3); }
   :root:not(.away) .round:hover, :root:not(.away) .chip:hover { filter: brightness(1.08); }
   :root:not(.away) .text-btn:hover, :root:not(.away) .row.action:hover { opacity: .75; }

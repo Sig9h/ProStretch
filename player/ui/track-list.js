@@ -13,7 +13,8 @@ const FOLDER_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7
 
 export class TrackList extends Part {
   #view = { query: "", bpmMin: null, bpmMax: null, dir: null };    // search and filter on the list (affect display only); dir = the folder being viewed (null = top level)
-  #rows = new Map();
+  #rows = new Map();               // song (track object) → its row
+  #dirRows = new Map();            // folder path → its row (the "up a level" row is not in it)
   #eq;                            // the bouncing bars over the cover of the row that is playing
   filesIcon = "";                 // the "Files" button's folder icon (the path written in index.html), put back when the list collapses
   trackEls = [];
@@ -104,8 +105,8 @@ export class TrackList extends Part {
     }
     this.listEl.addEventListener("scroll", () => this.updateNear(), { passive: true });
     new ResizeObserver(() => { this.measureRows(); this.updateNear(); }).observe(this.listEl);
-    this.lib.onchange = (t) => {
-      if (!t) { this.renderList(); return; }
+    this.lib.onchange = (t, diff) => {
+      if (!t) { if (diff) this.songsChanged(diff); else this.renderList(); return; }
       this.beats.fixBpm(t);
       this.renderRow(t);
       clearTimeout(this.infoTimer); this.infoTimer = setTimeout(this.updateLibInfo, 200);
@@ -243,21 +244,85 @@ export class TrackList extends Part {
     this.listEl.scrollTop = 0;
     this.listEl.style.overflowY = prev;
   }
-  folderRow(cls, icon, title, sub, go) {
+  folderRow(cls, icon, title, sub, go, fresh = 0) {
     const el = document.createElement("div");
     el.className = `track folder ${cls}`;
     el.innerHTML = `<div class="thumb">${icon}</div><div class="t-main"><div class="t-title"></div><div class="t-artist"></div></div><div class="t-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg></div>`;
     el.querySelector(".t-title").textContent = title;
     el.querySelector(".t-artist").textContent = sub;
+    if (fresh) this.addMark(el);
     el.tabIndex = 0; el.setAttribute("role", "button");
     el.onclick = go;
+    el.addEventListener("pointerdown", () => { el.dataset.held = ""; });      // see released()
+    for (const ev of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(ev, () => { delete el.dataset.held; });
     el.onkeydown = (e) => { if (e.key === "Enter" || e.code === "Space") { e.preventDefault(); go(); } };
     return el;
   }
-  renderList() {
-    // keyboards / screen readers: the row that has the focus is rebuilt like every other (a BPM arriving re-sorts the list); the focus goes to the same song's new row
-    const focused = [...this.#rows].find(([, el]) => el === document.activeElement);
-    this.#rows.clear();
+  /** the second line of a folder's row: how many songs, and how many of them are new */
+  folderSub(count, fresh) { return `${plural(count, "song")}${fresh ? ` · ${fresh} new` : ""}`; }
+  newIn(dir) { return this.lib.tracks.reduce((n, t) => n + (t.fresh && inFolder(t.dir, dir) ? 1 : 0), 0); }
+  /** the "new" mark: a dot before the title (.t-new in styles/list.css), shown while the row has the class fresh */
+  addMark(el) {
+    const dot = document.createElement("i");
+    dot.className = "t-new"; dot.setAttribute("aria-hidden", "true");
+    el.querySelector(".t-main").prepend(dot);
+    el.classList.add("fresh");
+  }
+  /** this song has been played: if it was new, its mark goes away with a small animation (and that of its folder with its last new song) */
+  songPlayed(t) {
+    if (!this.lib.newSongs.played(t)) return;
+    const fade = (el) => { el.classList.remove("fresh"); el.classList.add("heard"); };
+    const el = this.#rows.get(t);
+    if (el) { fade(el); el.setAttribute("aria-label", this.rowLabel(t)); }
+    for (const [path, row] of this.#dirRows) {
+      if (!inFolder(t.dir, path)) continue;
+      const left = this.newIn(path);
+      row.querySelector(".t-artist").textContent = this.folderSub(this.lib.tracks.filter((x) => inFolder(x.dir, path)).length, left);
+      if (!left) fade(row);
+    }
+  }
+  /** waits while a row is held down: the rows are rebuilt when the list changes, and the press would come to nothing */
+  async released() { for (let i = 0; i < 40 && this.listEl.querySelector(".track.pressing, .track[data-held]"); i++) await new Promise((r) => setTimeout(r, 80)); }
+  /**
+   * The folder was read again and its songs changed (diff from Library.refresh). The folder being viewed, the search and the scroll position stay; rows that are still there glide to their new places,
+   * new ones fade in between them and their marks pop out
+   */
+  songsChanged({ added, before }) {
+    const top = () => this.listEl.getBoundingClientRect().top, entries = () => [...this.#rows, ...this.#dirRows], at = top(), was = new Map(), had = new Set(this.#dirRows.keys());
+    for (const [key, el] of entries()) if (el.classList.contains("near")) was.set(key, el.getBoundingClientRect().top - at);
+    const { dir } = this.#view, { playDir } = this.queue, alive = (d) => (d != null && this.lib.tracks.some((t) => inFolder(t.dir, d)) ? d : null);
+    this.libRoot();                                              // works out the top level again, and leaves the folder being viewed: go back to it if it still has songs
+    this.#view.dir = alive(dir); this.queue.setPlayDir(alive(playDir));
+    this.queue.songsChanged(before);
+    // the first row in view keeps its place on screen, unless the list is at its top (songs added there should be seen)
+    const scrolled = this.listEl.scrollTop, anchor = scrolled > this.rowH / 2 ? [...was].sort((a, b) => a[1] - b[1]).find(([, y]) => y >= 0) : null;
+    this.renderList({ follow: false }); this.renderFilters(false);
+    const held = anchor && (this.#rows.get(anchor[0]) || this.#dirRows.get(anchor[0]));
+    this.listEl.scrollTop = held ? held.offsetTop - anchor[1] : scrolled;
+    if (held) this.listEl.scrollTop += held.getBoundingClientRect().top - top() - anchor[1];      // (offsetTop may count from another box than the list)
+    this.updateNear();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || typeof this.listEl.animate !== "function") return;
+    const fresh = new Set(added), view = this.listEl.clientHeight, moves = [];
+    for (const [key, el] of entries()) if (el.classList.contains("near")) moves.push([key, el, el.getBoundingClientRect().top - top()]);
+    const seen = (y) => y > -this.rowH && y < view;
+    let i = 0;
+    for (const [key, el, y] of moves.sort((a, b) => a[2] - b[2])) {
+      if (was.has(key)) {
+        const from = was.get(key);
+        if (Math.abs(from - y) > 0.5 && (seen(from) || seen(y))) el.animate([{ transform: `translateY(${from - y}px)` }, { transform: "none" }], { duration: 460, easing: "cubic-bezier(.22, 1, .36, 1)" });
+      } else if (seen(y) && (typeof key === "string" ? !had.has(key) : fresh.has(key))) {
+        const delay = 120 + Math.min(i++, 10) * 45;
+        el.animate([{ opacity: 0, transform: "translateY(-12px) scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 420, delay, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "backwards" });
+        const dot = el.querySelector(".t-new");
+        if (dot) dot.animate([{ transform: "scale(0)" }, { transform: "scale(1.45)", offset: 0.55 }, { transform: "scale(1)" }], { duration: 480, delay: delay + 220, easing: "ease-out", fill: "backwards" });
+      }
+    }
+  }
+  /** follow = false: the list is not scrolled to the song playing */
+  renderList({ follow = true } = {}) {
+    // keyboards / screen readers: the row that has the focus is rebuilt like every other (a BPM arriving re-sorts the list); the focus goes to the new row of the same song or folder
+    const active = document.activeElement, focused = [...this.#rows, ...this.#dirRows].find(([, el]) => el === active), onUp = this.listEl.contains(active) && active.classList.contains("up");
+    this.#rows.clear(); this.#dirRows.clear();
     for (const el of [...this.listEl.querySelectorAll(".track")]) el.remove();
     $("empty").hidden = this.lib.tracks.length > 0;
     document.body.classList.toggle("no-songs", this.lib.tracks.length === 0);   // no songs yet: collapse the waveform bar and flatten the spectrum, making room for "Choose Folder"
@@ -272,7 +337,7 @@ export class TrackList extends Part {
         const up = parentDir(here), upName = up === root || !inFolder(up, root) ? "All Songs" : up.split("/").pop();
         frag.appendChild(this.folderRow("up", `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5.5L8.5 12l6.5 6.5"/></svg>`, here.split("/").pop(), upName === "All Songs" ? "Back to All Songs" : `Back to “${upName}”`, () => this.openFolder(inFolder(up, root) ? up : root, -1)));
       }
-      for (const f of subfolders(this.lib.tracks, here)) { folders++; frag.appendChild(this.folderRow("", FOLDER_ICON, f.name, plural(f.count, "song"), () => this.openFolder(f.path, 1))); }
+      for (const f of subfolders(this.lib.tracks, here)) { const fresh = this.newIn(f.path), el = this.folderRow("", FOLDER_ICON, f.name, this.folderSub(f.count, fresh), () => this.openFolder(f.path, 1), fresh); folders++; this.#dirRows.set(f.path, el); frag.appendChild(el); }
     }
     $("noMatch").hidden = !this.lib.tracks.length || shown.length > 0 || folders > 0;
     for (const t of shown) {
@@ -288,16 +353,17 @@ export class TrackList extends Part {
         else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); this.rowMenu.openRowMenu(t, el); }
       };
       this.bindRow(el, t);
-      this.#rows.set(t.id, el);
+      if (t.fresh) this.addMark(el);
+      this.#rows.set(t, el);
       this.renderRow(t, el);
       frag.appendChild(el);
     }
     this.listEl.insertBefore(frag, $("noMatch"));
     this.trackEls = [...this.listEl.querySelectorAll(".track")]; this.nearLo = 0; this.nearHi = -1; this.nearExtra.length = 0;
     this.measureRows(); this.updateNear();
-    const again = focused && this.#rows.get(focused[0]);
+    const again = focused ? this.#rows.get(focused[0]) || this.#dirRows.get(focused[0]) : onUp ? this.listEl.querySelector(".track.folder.up") : null;
     if (again) { this.nearRow(again); again.focus({ preventScroll: true }); }      // (a row is only rendered, and so only focusable, near the visible part)
-    this.highlightCurrent();
+    this.highlightCurrent(follow);
     this.updateLibInfo();
   }
   /** a song in the list was tapped: play it; "next / shuffle" then stay within the folder being viewed (including subfolders) */
@@ -323,7 +389,7 @@ export class TrackList extends Part {
     el.addEventListener("contextmenu", (e) => { e.preventDefault(); cancel(); if (!held) { held = true; this.rowMenu.openRowMenu(t, el); } });
     el.addEventListener("click", (e) => { if (held) { held = false; e.preventDefault(); return; } haptic("light"); this.playFromList(t); });
   }
-  renderRow(t, el = this.#rows.get(t.id)) {
+  renderRow(t, el = this.#rows.get(t)) {
     if (!el) return;
     const th = el.querySelector(".thumb");
     th.style.backgroundImage = t.thumb ? `url("${t.thumb}")` : "";
@@ -336,6 +402,7 @@ export class TrackList extends Part {
   /** the sentence screen readers say: title, artist, BPM (or "waiting" and the like), off-beat, now playing */
   rowLabel(t) {
     const parts = [t.title];
+    if (t.fresh) parts.push(tr("New"));
     if (t.artist || t.dir) parts.push(t.artist || t.dir);
     parts.push(t.unplayable ? tr("Unable to play") : t.bpm ? `${this.nowBar.fmt1(t.bpm)} BPM` : tr(this.beats.noBpm(t) ? "Not detected" : t.status === "analyzing" ? "Measuring…" : "Queued"));
     if (t.bpm > 0 && this.beats.halfOn(t)) parts.push(tr("Off-beat"));
@@ -350,7 +417,7 @@ export class TrackList extends Part {
     if (fail && t.error && !t.unplayable) fail.setAttribute("title", String(t.error));
   }
   bpmCell(t) {
-    if (t.unplayable) return `<span class="fail">Unable to play</span>`;
+    if (t.unplayable) return `<span class="fail unplayable">Unable to play</span>`;
     if (!t.bpm && this.beats.noBpm(t)) return `<span class="fail">— BPM</span>`;
     if (!t.bpm) return `<span class="pending">${t.status === "analyzing" ? "Measuring…" : "Queued"}</span>`;
     const p = engineParams(t, this.settings);
@@ -359,14 +426,14 @@ export class TrackList extends Part {
     if (this.settings.sync && p.lock) return `${hb}<b>${this.nowBar.fmt1(t.bpm)}</b><span class="ratio">×${p.lock.ratio.toFixed(2)}${p.lock.fold !== 1 ? (p.lock.fold > 1 ? " ½×" : " 2×") : ""}</span>`;
     return `${hb}<b>${this.nowBar.fmt1(t.bpm)}</b> BPM`;
   }
-  highlightCurrent() {
+  highlightCurrent(follow = true) {
     // Only two rows change: the one that was highlighted and the one that should be now. Changing the classes and screen-reader labels of the whole list (hundreds of rows) on every song change,
     // followed right away by a position query (scrollIntoView), would re-lay out the whole list on the spot and make song changes stutter
-    const el = this.loader.current ? this.#rows.get(this.loader.current.id) || null : null;
+    const el = this.loader.current ? this.#rows.get(this.loader.current) || null : null;
     for (const old of this.listEl.querySelectorAll(".track.current")) {
       if (old === el) continue;
       old.classList.remove("current"); old.removeAttribute("aria-current");
-      const t = [...this.#rows].find(([, r]) => r === old); if (t && this.lib.tracks[t[0]]) old.setAttribute("aria-label", this.rowLabel(this.lib.tracks[t[0]]));
+      const t = [...this.#rows].find(([, r]) => r === old); if (t) old.setAttribute("aria-label", this.rowLabel(t[0]));
     }
     if (el && !el.classList.contains("current")) { el.classList.add("current"); el.setAttribute("aria-current", "true"); el.setAttribute("aria-label", this.rowLabel(this.loader.current)); }
     // the song playing: bouncing bars over its cover
@@ -374,10 +441,10 @@ export class TrackList extends Part {
     if (this.#eq.parentNode !== el.querySelector(".thumb")) {
       el.querySelector(".thumb").appendChild(this.#eq);
       // scroll only if the new song is out of view; on the next frame (merged with the layout this frame does anyway, rather than forcing another one)
-      requestAnimationFrame(() => { if (this.loader.current && this.#rows.get(this.loader.current.id) === el) this.scrollRowTo(el, "nearest"); });
+      if (follow) requestAnimationFrame(() => { if (this.loader.current && this.#rows.get(this.loader.current) === el) this.scrollRowTo(el, "nearest"); });
     }
   }
-  rerenderBpmCells() { for (const t of this.lib.tracks) { const el = this.#rows.get(t.id); if (el) this.fillBpmCell(el, t); } }
+  rerenderBpmCells() { for (const [t, el] of this.#rows) this.fillBpmCell(el, t); }
   updateLibInfo() {
     const s = this.lib.stats;
     const text = !s.total ? "No songs added" : `${plural(s.total, "song")}${s.left ? ` · BPM ${s.done + s.failed}/${s.total}` : ""}`;
@@ -440,7 +507,7 @@ export class TrackList extends Part {
     if (this.panel.quickIsOpen()) this.panel.closeQuick();
     this.closeSortMenu();
     if (!on) $("search").blur();
-    requestAnimationFrame(() => { const el = this.loader.current && this.#rows.get(this.loader.current.id); if (el) this.scrollRowTo(el, "center"); });
+    requestAnimationFrame(() => { const el = this.loader.current && this.#rows.get(this.loader.current); if (el) this.scrollRowTo(el, "center"); });
   }
   scheduleRelist(ms = 250) { clearTimeout(this.relistTimer); this.relistTimer = setTimeout(() => { this.queue.resort(); this.renderList(); }, ms); }
   /** list again after search / filter, the results floating up from below (see rows-up in styles/list.css) */
@@ -480,18 +547,18 @@ export class TrackList extends Part {
   /** clear search, BPM filter and the folder being viewed (a new batch of songs) */
   resetView() { this.#view.query = ""; this.#view.bpmMin = this.#view.bpmMax = this.#view.dir = null; $("search").value = ""; $("searchClear").hidden = true; }
   /** the language changed: the rows' screen-reader sentences are written again (their visible text is translated by i18n.js) */
-  relabelRows() { for (const [id, el] of this.#rows) { const t = this.lib.tracks[id]; if (t) el.setAttribute("aria-label", this.rowLabel(t)); } }
+  relabelRows() { for (const [t, el] of this.#rows) el.setAttribute("aria-label", this.rowLabel(t)); }
   /** scroll the list to the song playing (entering its folder first if it is in another) */
   revealCurrent(smooth = true) {
     const t = this.loader.current;
-    if (t && !this.#rows.get(t.id) && this.browsing()) this.revealFolder(t);
-    const el = t && this.#rows.get(t.id);
+    if (t && !this.#rows.get(t) && this.browsing()) this.revealFolder(t);
+    const el = t && this.#rows.get(t);
     if (el) this.scrollRowTo(el, "center", smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
   /** turn the list to the folder containing this song (used when it is not on the page currently drawn) */
   revealFolder(t) { this.#view.dir = t.dir === this.libRoot() ? null : t.dir; this.renderList(); }
   /** this song's row in the list (undefined if not rendered) */
-  rowOf(t) { return t ? this.#rows.get(t.id) : undefined; }
+  rowOf(t) { return t ? this.#rows.get(t) : undefined; }
 }
 
 TrackList.uses = ["beatPanel","beats","detailView","loader","nowBar","panel","picker","playback","queue","rowMenu","sheets","shell"];

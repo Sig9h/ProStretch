@@ -37,7 +37,7 @@ export class TrackLoader extends Part {
   /** when the load of the current song started (the wave animation stays quiet just after it; the debug panel dates stalls from it) */
   get loadAt() { return this.#loadAt; }
   boot() {
-    this.player.onprogress = (sec, at, timing) => { this.nowBar.updateTime(sec); this.metro.progress(sec, at, timing); this.maybePrefetch(sec); this.playback.loopGuard(sec); };
+    this.player.onprogress = (sec, at, timing) => { this.nowBar.updateTime(sec); this.metro.progress(sec, at, timing); this.maybePrefetch(sec); this.playback.loopGuard(sec); if (this.#current && this.#current.fresh && this.player.playing) this.trackList.songPlayed(this.#current); };
   }
   /** the debug panel opened / closed (debug.js): log = the list prof records into, null = stop recording */
   profile(log) { this.#profLog = log; }
@@ -53,7 +53,7 @@ export class TrackLoader extends Part {
     if (!track) return;
     // the token is taken before the first wait: of two songs tapped while the sound card is still opening, the later tap wins, and cancelLoad can call this one off
     const token = ++this.loadToken;
-    if (this.playback.audioHeld()) this.player.destroy();      // the system still holds the sound card (see reviveAudio in playback.js): this song starts on a new one
+    if (this.playback.audioHeld()) { this.player.destroy(); this.player.renewSession(); }      // the system still holds the sound card (see reviveAudio in playback.js): this song starts on a new one
     await this.player.init();
     if (token !== this.loadToken) return;
     this.#loadAt = performance.now();
@@ -117,6 +117,7 @@ export class TrackLoader extends Part {
       this.nowBar.waveLoading(false);
       track.unplayable = true;
       this.trackList.renderRow(track);
+      this.trackList.songPlayed(track);                        // it was tried: no longer marked as new
       setTimeout(() => { if (token === this.loadToken) this.playback.playNext(); }, 1200);
       return;
     }

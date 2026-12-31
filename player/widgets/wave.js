@@ -141,7 +141,7 @@ export class WaveBar {
     if (!this.colors) {
       const cs = getComputedStyle(this.el);
       const v = (k, d) => cs.getPropertyValue(k).trim() || d;
-      this.colors = { played: v("--wave-played", "#0a84ff"), rest: v("--wave-rest", "rgba(235,235,245,.3)"), lensRest: v("--wave-lens-rest", "rgba(235,235,245,.55)"), head: v("--wave-head", "#fff"), sheen: v("--wave-sheen", "#fff"), halo: v("--wave-halo", "#fff") };
+      this.colors = { played: v("--wave-played", "#9aa2ff"), rest: v("--wave-rest", "rgba(235,235,245,.3)"), lensRest: v("--wave-lens-rest", "rgba(235,235,245,.55)"), head: v("--wave-head", "#fff"), sheen: v("--wave-sheen", "#fff"), halo: v("--wave-halo", "#fff") };
     }
     return this.colors;
   }

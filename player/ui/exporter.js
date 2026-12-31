@@ -259,7 +259,7 @@ export class ExportPanel {
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
-    const cs = getComputedStyle(el), on = cs.getPropertyValue("--wave-played").trim() || "#007aff", off = cs.getPropertyValue("--wave-rest").trim() || "rgba(60,60,67,.24)";
+    const cs = getComputedStyle(el), on = cs.getPropertyValue("--wave-played").trim() || "#4b53e6", off = cs.getPropertyValue("--wave-rest").trim() || "rgba(60,62,100,.22)";
     const n = Math.max(8, Math.floor(w / (BAR_W + GAP))), bars = barsFromPeaks(this.peaks, n), mid = h / 2;
     for (let i = 0; i < n; i++) {
       const f = (i + 0.5) / n, bh = Math.max(2, (this.peaks ? bars[i] : 0.08) * (h - 6));

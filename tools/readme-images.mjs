@@ -8,6 +8,7 @@
 //   node tools/readme-images.mjs            → docs/images/banner-{dark,light}.webp and docs/images/screen-*.webp
 //   node tools/readme-images.mjs banner     → only the banners
 //   node tools/readme-images.mjs screens    → only the screenshots
+//   node tools/readme-images.mjs library detail settings   → only these screenshots (all but `stems` need no model)
 import fs from "node:fs";
 import path from "node:path";
 import url from "node:url";
@@ -15,7 +16,7 @@ import { start } from "../test/player/e2e/harness.mjs";
 
 const ROOT = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "docs/images");
-const only = process.argv[2] || "all";
+const only = process.argv.slice(2), wanted = (name, group) => !only.length || only.includes("all") || only.includes(group) || only.includes(name);
 fs.mkdirSync(OUT, { recursive: true });
 
 // The banner: a wide strip (shown about 840–1010 px wide on GitHub, so drawn at 2.5×). Phase 0 puts a zero crossing of the wave in the
@@ -35,8 +36,8 @@ const SONG = { library: "Happy Code", detail: "お待たせさよなら", settin
 
 const env = await start();
 try {
-  if (only === "all" || only === "banner") for (const theme of ["dark", "light"]) await banner(theme);
-  if (only === "all" || only === "screens") {
+  if (wanted("banner", "banner")) for (const theme of ["dark", "light"]) await banner(theme);
+  {
     // the main screen a minute into a song, where the wave moves
     await screen("library", "dark", async (page) => { await playRow(page, SONG.library); await page.eval(() => window.__player.player.seek(60)); await sleep(7000); });
     // song details with a saved 16-beat A–B loop (Snap to Beat puts both ends on the grid)
@@ -111,6 +112,7 @@ async function banner(theme) {
 
 /** one phone screenshot: open the player in the theme, load the songs, run `setup`, capture, round the corners */
 async function screen(name, theme, setup, { separate = false } = {}) {
+  if (!wanted(name, "screens")) return;
   const page = await env.newPage({ width: PHONE.w, height: PHONE.h });
   await page.cdp.send("Emulation.setDeviceMetricsOverride", { width: PHONE.w, height: PHONE.h, screenWidth: PHONE.w, screenHeight: PHONE.h, deviceScaleFactor: 2, mobile: false });
   await page.cdp.send("Emulation.setUserAgentOverride", { userAgent: PHONE.ua, platform: "iPhone" });

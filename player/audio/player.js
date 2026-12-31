@@ -323,6 +323,15 @@ export class Player {
   }
   /** balance: -1 left channel only, 0 unchanged, 1 right channel only */
   setBalance(b) { this.balance = Math.max(-1, Math.min(1, +b || 0)); this._applyBalance(false); }
+  /**
+   * Declare the "playback" audio session once more, for real. WebKit plays sound in a process of its own; when the system restarts that process, the new one starts with the
+   * "ambient" session, which iOS silences as soon as the app is left (and with the silent switch), while the page still counts as "playback": assigning the same value again does nothing
+   * (WebKit bug 323104). Going through "auto" within one step makes it send the session again, without "ambient" in between.
+   * Only when there is a reason (see media-controls.js): on a healthy session it could move AirPlay or Bluetooth output for a moment
+   */
+  renewSession() {
+    try { if (navigator.audioSession) { navigator.audioSession.type = "auto"; navigator.audioSession.type = "playback"; } } catch { /* the browser does not allow it */ }
+  }
   _applyBalance(now) {
     if (!this.balL) return;
     const g = balanceGains(this.balance), t = this.ctx.currentTime;

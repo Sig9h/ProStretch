@@ -956,6 +956,70 @@ section("library: several listeners, option changes, files too large, storage th
   globalThis.Worker = had.W; globalThis.OfflineAudioContext = had.O; globalThis.indexedDB = had.I;
 }
 
+section("reading the folder again: what changed, and which songs are new");
+{
+  const had = { W: globalThis.Worker, O: globalThis.OfflineAudioContext };
+  globalThis.Worker = class { postMessage(m) { setTimeout(() => this.onmessage({ data: { id: m.id, result: { bpm: 120, anchor: 0, beatsPerBar: 4, lufs: -10, duration: 1 } } }), 5); } terminate() {} };
+  globalThis.OfflineAudioContext = class { decodeAudioData() { return new Promise((r) => setTimeout(() => r({ numberOfChannels: 2, sampleRate: 22050, getChannelData: () => new Float32Array(2205) }), 2)); } };
+  const { Library } = await import("../../player/library/library.js");
+  const { NewSongs } = await import("../../player/library/new-songs.js");
+  const mk = (path, size = 64, at = 1) => { const f = new File([new Uint8Array(size)], path.split("/").pop(), { lastModified: at }); Object.defineProperty(f, "webkitRelativePath", { value: path }); return f; };
+  const data = new Map(), store = { get: async (k) => structuredClone(data.get(k)), put: async (k, v) => { data.set(k, structuredClone(v)); } };
+  const open = async (files) => { const lib = new Library({ workers: 1 }); lib.newSongs = new NewSongs({ store }); const found = await lib.setFiles(files); return { lib, found }; };
+  const fresh = (lib) => lib.tracks.filter((t) => t.fresh).map((t) => t.title).join(), names = (lib) => lib.tracks.map((t) => t.title).join();
+  const one = await open([mk("M/a.mp3"), mk("M/c.mp3")]), lib = one.lib, told = [];
+  ok("a folder opened for the first time: nothing is new", one.found === 0 && fresh(lib) === "");
+  const [a, c] = lib.tracks;
+  lib.onchange = (t, d) => { if (!t) told.push(d); };
+  ok("read again unchanged: nothing happens and no one is told", (await lib.refresh([mk("M/a.mp3"), mk("M/c.mp3"), mk("M/cover.jpg")])) === null && told.length === 0);
+  let ready = "";
+  const d = await lib.refresh([mk("M/a.mp3"), mk("M/b.mp3"), mk("M/c.mp3")], { prepare: (x) => { ready = x.map((t) => `${t.title}${t.id}${told.length}`).join(); } });
+  ok("a song was added: in its place, marked as new; the others are the same objects with ids that follow", names(lib) === "a,b,c" && lib.tracks[0] === a && lib.tracks[2] === c && c.id === 2 && fresh(lib) === "b" && d.found === 1 && told[0] === d && ready === "b10");
+  await Promise.all(lib.tracks.map((t) => lib.ensureAnalyzed(t)));
+  ok("the added song is analysed like the others", lib.tracks.every((t) => t.status === "done"));
+  await lib.refresh([mk("M/a.mp3", 80, 2), mk("M/c.mp3", 90, 2)], { keep: (t) => t === c });
+  ok("a song gone leaves; an edited file is read afresh and is not new; the song playing stays as it is", names(lib) === "a,c" && lib.tracks[0] !== a && lib.tracks[0].file.size === 80 && lib.tracks[1] === c && fresh(lib) === "");
+  await lib.refresh([mk("M/a.mp3", 80, 2)], { partial: true });
+  ok("read only in part: a missing song stays", names(lib) === "a,c");
+  ok("no songs at all: the list stays", (await lib.refresh([mk("M/x.txt")])) === null && names(lib) === "a,c");
+  // across sessions
+  const two = await open([mk("M/a.mp3", 80, 2), mk("M/b.mp3"), mk("M/n.mp3"), mk("M/o.mp3")]);
+  ok("opened again later: songs added meanwhile are new; one not played yet still is, though not counted again", two.found === 2 && fresh(two.lib) === "b,n,o", `${two.found} ${fresh(two.lib)}`);
+  const n = two.lib.tracks.find((t) => t.title === "n");
+  ok("played: not new any more, and only the first time counts", two.lib.newSongs.played(n) && !n.fresh && !two.lib.newSongs.played(n));
+  const three = await open([mk("M/a.mp3", 80, 2), mk("M/sub/b.mp3"), mk("M/n.mp3"), mk("M/o.mp3")]);
+  ok("that is remembered; a song moved to a subfolder does not count as found", three.found === 0 && !/n/.test(fresh(three.lib)) && /o/.test(fresh(three.lib)), fresh(three.lib));
+  const other = await open([mk("M/x.mp3"), mk("M/y.mp3")]);
+  ok("another folder with the same name: nothing in it is new", other.found === 0 && fresh(other.lib) === "");
+  const loose = await open([mk("p.mp3"), mk("q.mp3")]);
+  ok("songs opened one by one are not tracked", loose.found === 0 && data.size === 1);
+  // a song moved to a subfolder while it plays: what the folder's library file holds about it goes on with the moved one
+  const { FolderDb } = await import("../../player/library/folder-db.js");
+  const moved = await open([mk("K/a.mp3"), mk("K/b.mp3")]);
+  let text = JSON.stringify({ format: "prostretch-library", version: 1, songs: { "a.mp3|64": { u: { bpm: 133, at: 5 } } } });
+  const kdb = moved.lib.folderDb = await new FolderDb({ read: async () => text, write: async (s) => { text = s; } }).open();
+  kdb.attach(moved.lib.tracks);
+  const playingNow = moved.lib.tracks[0];
+  await moved.lib.refresh([mk("K/sub/a.mp3"), mk("K/b.mp3")], { keep: (t) => t === playingNow });
+  const there = moved.lib.tracks.find((t) => t.path === "K/sub/a.mp3");
+  ok("moved while it plays: its saved settings go with it", moved.lib.tracks.includes(playingNow) && (kdb.user(there) || {}).bpm === 133 && !kdb.user(playingNow));
+  await kdb.close();
+  // the picked folder in a browser
+  const { reopenLastDirectory } = await import("../../player/library/sources.js"), I = globalThis.indexedDB;
+  let list = ["a.mp3"], bad = "", grant = "granted", lost = "", away = false;
+  const missing = () => Object.assign(new Error("gone"), { name: "NotFoundError" });
+  const root = { kind: "directory", name: "Music", queryPermission: async () => grant, async *entries() { if (away && lost !== "walking") throw missing(); for (const nm of list) yield [nm, { kind: "file", getFile: async () => { if (nm === lost) throw missing(); if (away) { lost = ""; throw missing(); } if (nm === bad) throw new Error("locked"); return new File([new Uint8Array(4)], nm); } }]; } };
+  globalThis.indexedDB = { open() { const req = {}; setTimeout(() => { req.result = { close() {}, transaction() { const r = { result: root }, tx = { objectStore: () => ({ get: () => r }) }; setTimeout(() => tx.oncomplete(), 2); return tx; } }; req.onsuccess(); }, 2); return req; } };
+  const files = await reopenLastDirectory(); list = ["a.mp3", "b.mp3"];
+  const again = await files.rescan(); bad = "b.mp3"; const part = await files.rescan(); bad = "";
+  lost = "b.mp3"; const deleted = await files.rescan(); lost = "walking"; away = true; const drive = await files.rescan().then(() => "read", (e) => e.name); lost = ""; away = false; grant = "prompt"; const denied = await files.rescan();
+  globalThis.indexedDB = I;
+  ok("a folder picked in the browser can be read again; an unreadable file makes the reading partial; without permission it is null", again.length === 2 && !again.partial && part.length === 1 && part.partial === true && denied === null);
+  ok("a file deleted meanwhile is simply not there; a drive that goes away during the reading fails it, so no song leaves the list", deleted.length === 1 && !deleted.partial && drive === "NotFoundError", drive);
+  await new Promise((r) => setTimeout(r, 100));
+  globalThis.Worker = had.W; globalThis.OfflineAudioContext = had.O;
+}
+
 section("seeking in compressed files: a stretch without cut points");
 {
   const { makeSeeker } = await import("../../player/audio/chunk-formats.js");

@@ -113,7 +113,7 @@
 .dt-btn.two svg { width: 18px; height: 18px; }
 .dt-btn.two { gap: 0; }  /* tempo changed: two lines of text (actual playing time / original length in the song), with a smaller icon */
 .dt-btn .dt-sub { font-size: calc(10px * var(--ts, 1)); opacity: .8; }
-.dl-len small { margin-left: 3px; font-size: calc(12px * var(--ts, 1)); color: var(--label3); }
+.dl-len small { margin-left: 3px; font-size: calc(12px * var(--ts, 1)); color: var(--label2); }
 .dt-loop.on .dl-len small { color: inherit; opacity: .7; }
 .dt-btn[aria-pressed="true"] { background: var(--tint); color: var(--on-tint); }
 .dt-btn[aria-pressed="true"] small { color: var(--on-tint); opacity: .85; }

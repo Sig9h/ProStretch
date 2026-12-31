@@ -1,4 +1,4 @@
-// mini-game.js — "Trap the Note", played while waiting for separation: a board of staggered round cells (six neighbours each), with a blue note in the middle trying to escape to the edge;
+// mini-game.js — "Trap the Note", played while waiting for separation: a board of staggered round cells (six neighbours each), with a note in the tint colour in the middle trying to escape to the edge;
 // every tap on an empty cell places a black block, then the note moves one step. Trap it so it cannot move and you win; if it reaches the edge you lose.
 // These are the rules of the classic hex-board puzzle known as "Chat Noir" or "Circle the Cat"; the code and the look are ours.
 // A note step: it swells, moves over, then shrinks back; as it lands the surrounding cells swell ring by ring, like ripples on water.

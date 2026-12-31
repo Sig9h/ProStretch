@@ -5,7 +5,7 @@
  *     on Safari / Firefox the engine falls back to CSS glass. When the engine is not loaded, the .glass:not(.ql-on) rules in styles/glass.css are the last resort.
  *     Glass is used only in the control layer and never stacked (HIG: Liquid Glass is for navigation and controls, not content).
  *   - Glass elements keep their corner radius in --glass-r (the engine reads it to compute the refraction map), and layout goes on the .ql-content inside (the engine's content layer).
- *   - Colours are system colours (label / secondaryLabel / separator / fill, systemBlue / systemGreen / systemOrange), one set each for light and dark, following the system.
+ *   - Colours are named after the system's roles (label / secondaryLabel / separator / fill, green, orange, red), with an indigo tint and greys that lean towards it; one set each for light and dark, following the Theme setting.
  *   - Text sizes use Dynamic Type's default sizes: Body 17, Subheadline 15, Footnote 13, Caption 12, Headline 17 Semibold, Title 2 22.
  *   - Controls that stand alone are at least 44×44 (round buttons, rows, the knobs). Those packed several to a row are smaller, as their system counterparts are
  *     (segmented controls 32 high, presets and the slim strip 36, the S / M flags of a stem 34), and narrow phones shrink the playback and stepper buttons a little (styles/responsive.css).
@@ -15,7 +15,7 @@
 
 /* The order is the cascade order: later files can override earlier ones (which is why wide screens and accessibility come later). New styles go into the matching file;
    after editing, run node tools/format-css.mjs player/styles/*.css to format. */
-@import url("styles/tokens.css");          /* variables for system colours, glass and buttons (light / dark); the page's base rules */
+@import url("styles/tokens.css");          /* variables for colours, glass and buttons (light / dark); the page's base rules */
 @import url("styles/glass.css");           /* the blurred cover background and glass (control layer) */
 @import url("styles/layout.css");          /* overall layout: one column in phone portrait (now playing, spectrum, the player: waveform bar and playback controls) */
 @import url("styles/list.css");            /* song list (content layer), the empty screen and its buttons */

@@ -106,6 +106,7 @@
   letter-spacing: -0.2px;
   font-variant-numeric: tabular-nums;
   color: var(--label);
+  text-shadow: 0 0 1.5px var(--bg-elev), 0 0 1.5px var(--bg-elev), 0 0 1.5px var(--bg-elev);  /* keeps the digits apart from the position line behind them */
   white-space: nowrap;
   pointer-events: none;
 }
@@ -289,4 +290,4 @@
   background: var(--tint);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35);
 }
-.menu-btn[aria-expanded="true"] .menu-glyph path { stroke: #fff; }
+.menu-btn[aria-expanded="true"] .menu-glyph path { stroke: var(--on-tint); }

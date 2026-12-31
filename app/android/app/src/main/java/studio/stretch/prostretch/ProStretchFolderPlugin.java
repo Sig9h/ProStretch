@@ -4,6 +4,7 @@
 //   pickFolder()     shows the system folder picker (Storage Access Framework) → { name, token, files: [{ url, path, size, mtime }] }, and remembers the folder (persisted permission).
 //                    token names this opening of the folder: the page hands it back when it reads or writes the library file, so a request meant for a previous folder does not land in this one
 //   reopenFolder()   reopens the last folder, returning the same as above; if the folder is gone (deleted, moved: Storage Access Framework addresses are path-based, so a moved folder is lost) → fails with code = "GONE"
+//   rescanFolder({ token })  lists the folder in use again (songs may have been added or removed) → { files }; nothing is switched and the token stays valid. A token of another opening → fails with code = "STALE"; the folder is gone → "GONE"
 //   lastFolderName() the last folder's name and whether it still exists → { name, exists, remembered } (remembered = a folder was remembered; name = null when the name is unknown)
 //   readLibrary({ token })  reads the library file in the folder in use (.prostretch.json) → { data: text } (no such file, or a token of another opening: data = null)
 //   writeLibrary({ data, token })  writes that file (replacing it entirely); a token of another opening fails (code = "STALE"). Needs write permission (requested when the folder is picked); with read-only access it fails (code = "DENIED"), and picking the folder again fixes it
@@ -160,7 +161,6 @@ public class ProStretchFolderPlugin extends Plugin {
         // read + write (write: putting the library file into the folder). Some file managers refuse write access, so fall back to read-only; some refuse even persisted permission: it still works this time but must be picked again next time
         try { resolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); }
         catch (SecurityException e) { try { resolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (SecurityException ignored) { } }
-        prefs().edit().putString(KEY_TREE, tree.toString()).remove(KEY_NAME).apply();
         listAsync(call, tree);
     }
 
@@ -238,16 +238,39 @@ public class ProStretchFolderPlugin extends Plugin {
                 if (!treeExists(tree)) { call.reject(msg(R.string.err_folder_not_found), "GONE"); return; }
                 String rootId = DocumentsContract.getTreeDocumentId(tree);
                 String name = displayName(DocumentsContract.buildDocumentUriUsingTree(tree, rootId));
-                openTree = tree;
-                String token = java.util.UUID.randomUUID().toString();
-                openToken = token;
-                if (tree.toString().equals(prefs().getString(KEY_TREE, null))) prefs().edit().putString(KEY_NAME, name).apply();
                 JSArray files = new JSArray();
                 walk(tree, rootId, name, files, 0);
                 JSObject r = new JSObject();
                 r.put("name", name);
                 r.put("files", files);
-                r.put("token", token);
+                // no songs in it while another folder is in use: the page keeps the list it has, so that folder stays the one in use and the one remembered
+                if (files.length() > 0 || openTree == null) {
+                    String token = java.util.UUID.randomUUID().toString();
+                    openTree = tree;
+                    openToken = token;
+                    prefs().edit().putString(KEY_TREE, tree.toString()).putString(KEY_NAME, name).apply();
+                    r.put("token", token);
+                }
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(msg(R.string.err_read_folder, e.getMessage()), "READ", e);
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void rescanFolder(PluginCall call) {
+        Uri tree = openTree;
+        if (tree == null || !openToken.equals(call.getString("token"))) { call.reject(msg(R.string.err_folder_changed), "STALE"); return; }
+        new Thread(() -> {
+            try {
+                if (!treeExists(tree)) { call.reject(msg(R.string.err_folder_not_found), "GONE"); return; }
+                String rootId = DocumentsContract.getTreeDocumentId(tree);
+                JSArray files = new JSArray();
+                boolean whole = walk(tree, rootId, displayName(DocumentsContract.buildDocumentUriUsingTree(tree, rootId)), files, 0);
+                JSObject r = new JSObject();
+                r.put("files", files);
+                r.put("partial", !whole);
                 call.resolve(r);
             } catch (Exception e) {
                 call.reject(msg(R.string.err_read_folder, e.getMessage()), "READ", e);
@@ -265,16 +288,19 @@ public class ProStretchFolderPlugin extends Plugin {
         return i >= 0 && i < last.length() - 1 ? last.substring(i + 1) : last;
     }
 
-    private void walk(Uri tree, String docId, String prefix, JSArray out, int depth) {
-        if (depth > 16) return;
+    /** adds the songs in this folder and those below it to out; false = some of them could not be listed */
+    private boolean walk(Uri tree, String docId, String prefix, JSArray out, int depth) {
+        if (depth > 16) return true;
+        boolean whole = true;
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId);
         String[] cols = { Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED };
         try (Cursor c = resolver().query(children, cols, null, null, null)) {
-            while (c != null && c.moveToNext()) {
+            if (c == null) return false;
+            while (c.moveToNext()) {
                 String id = c.getString(0), name = c.getString(1), mime = c.getString(2);
                 if (id == null || name == null || name.startsWith(".")) continue;
                 String path = prefix + "/" + name;
-                if (Document.MIME_TYPE_DIR.equals(mime)) { walk(tree, id, path, out, depth + 1); continue; }
+                if (Document.MIME_TYPE_DIR.equals(mime)) { whole &= walk(tree, id, path, out, depth + 1); continue; }
                 int dot = name.lastIndexOf('.');
                 String ext = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
                 if (!AUDIO.contains(ext) && (mime == null || !mime.startsWith("audio/"))) continue;
@@ -286,6 +312,7 @@ public class ProStretchFolderPlugin extends Plugin {
                 out.put(f);
             }
         }
+        return whole;
     }
 
     // ------------------------------------------------------------ the library file in the folder
