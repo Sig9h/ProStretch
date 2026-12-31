@@ -12,6 +12,9 @@
 //      fitted result: random fluctuations of single-frame fits would turn straight into gain jitter (it sounds "watery").
 //      When a new sound is clearly louder than before (drum hits, phrase starts) the new spectrum is adopted at once, without a tail; otherwise that moment
 //      would get the previous sound's gain curve: at best an odd timbre, at worst it hits the limiter and pushes down what follows.
+//   5. The fitted envelope is smoothed along the mel axis. In a mix the fit also follows the strongest partials of the moment, whichever instrument they
+//      belong to, and the gain is a ratio of two readings of that curve: its fine structure would become a comb of peaks and dips that keeps moving
+//      and lies over every instrument, which is what a flanger does. Neighbouring formants lie further apart than the smoothing is wide, so they stay, with slightly flatter peaks.
 //
 // Gain derivation: the vocoder output's envelope is E(f); resampling by val then turns it into E(F/val).
 // The target is E(F/fr) (fr = formant shift ratio), so the vocoder must multiply by
@@ -25,6 +28,7 @@ import { FastFFT } from "./fft.js?v=1";
 const ORDER = 40;             // all-pole order on the mel axis
 const MEL_POINTS = 257;       // number of mel-grid points (2^n + 1)
 const SPACING_HZ = 320;       // harmonic spacing assumed when there is no clear harmonic structure (noise / polyphony)
+const SMOOTH_POINTS = 10;     // smoothing of the fitted envelope along the mel axis: half width in grid points (raised cosine, 0 at ±11)
 const TAU_MS = 45;            // envelope time smoothing (skipped automatically on sudden loudness jumps)
 const BOOST_DB = 20, CUT_DB = 30;   // gain upper / lower limits (tighter on the boost side so the noise floor in the valleys is not raised)
 const LOW_HZ = 200;           // start of the low-frequency guard: untouched below, full effect within one octave above
@@ -98,7 +102,11 @@ export class EnvFormant {
     this.Pw = new Float64Array(M);              // mel-grid power (this frame)
     this.Pws = new Float64Array(M);             // mel-grid power (normalised time average) → fit input
     this.Ps = new Float32Array(n);              // per-bin power (same time average) → for energy normalisation
-    this.lnEs = new Float32Array(M);            // ln envelope (magnitude), fitted from Pws
+    this.lnEs = new Float32Array(M);            // ln envelope (magnitude), fitted from Pws and smoothed
+    // smoothing of the fitted envelope: the weights, their sum, and the envelope extended at both ends by its end values
+    this.smoothWeights = Float64Array.from({ length: 2 * SMOOTH_POINTS + 1 }, (_, j) => 1 + Math.cos((Math.PI * (j - SMOOTH_POINTS)) / (SMOOTH_POINTS + 1)));
+    this.smoothSum = this.smoothWeights.reduce((sum, w) => sum + w, 0);
+    this.lnEx = new Float64Array(M + 2 * SMOOTH_POINTS);
     this.r = new Float64Array(ORDER + 1);
     this.ac = new Float64Array(ORDER + 1);
     this.at = new Float64Array(ORDER + 1);
@@ -306,6 +314,14 @@ export class EnvFormant {
     for (let i = 0; i < M; i++) {
       const re = i === 0 ? Y[0] : i === M - 1 ? Y[1] : Y[2 * i], im = i === 0 || i === M - 1 ? 0 : Y[2 * i + 1];
       lnE[i] = lnErrHalf - 0.5 * Math.log(re * re + im * im + 1e-300) - this.lnPeHalf[i];
+    }
+    // 7) smooth along the mel axis
+    const W = SMOOTH_POINTS, weights = this.smoothWeights, sum = this.smoothSum, x = this.lnEx;
+    x.fill(lnE[0], 0, W); x.set(lnE, W); x.fill(lnE[M - 1], M + W);
+    for (let i = 0; i < M; i++) {
+      let v = 0;
+      for (let j = 0; j <= 2 * W; j++) v += weights[j] * x[i + j];
+      lnE[i] = v / sum;
     }
     this.haveEnv = true;
     return true;

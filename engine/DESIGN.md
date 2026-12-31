@@ -188,7 +188,19 @@ The windows therefore need not satisfy the COLA condition, and the window shape 
 ## 7. Formants
 
 The method is explained at the start of `formant-env.js`: the envelope is taken from the analysis spectrum of the original signal (harmonic peak interpolation, then an all-pole fit on a mel axis),
-it is smoothed in time before the fit, and the gain is g(f) = E(f·a)/E(f), derived there. Two points concern the vocoder:
+it is smoothed in time before the fit and along the mel axis after it, and the gain is g(f) = E(f·a)/E(f), derived there.
+
+**The smoothing along the mel axis trades formant accuracy for less flanging.** In a mix the fit follows the strongest partials of the moment, whichever instrument they belong to, so E(f·a)/E(f) is a comb of peaks and dips that is redrawn all the time and multiplies every instrument.
+The width, a raised cosine over ±10 of the 257 points, is **empirical**: a wider one flanges less and blurs the formants more. Measured with and without it:
+
+| | without | with |
+|---|---|---|
+| change of the gain's fine structure within 200 ms, four sung passages at ±7 semitones | 3.2–3.9 dB | 2.5–3.0 dB |
+| error of a single synthetic vowel's harmonics, pitch +5 / −5 with formants kept (`tools/formant-truth.mjs`) | 2.0 / 3.3 dB | 2.7 / 4.0 dB |
+
+A gain that does not move at all brings the first row to 0.2–0.6 dB, so the smoothing reduces the effect and does not remove it.
+
+Two points concern the vocoder:
 
 - **HOLD frames keep the old envelope.** A frame with more than half of its energy in HOLD regions does not update the envelope: it outputs the frozen old sound and should keep the gain that belongs to it.
 - **A bypass drops the envelope.** While the stage is bypassed (formants off, or the pitch and formant shifts cancelling, a = 1) no envelope is measured, so what the stage holds describes the sound from before the bypass.

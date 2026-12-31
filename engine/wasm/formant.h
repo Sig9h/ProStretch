@@ -1,7 +1,7 @@
 // formant.h — formants (envelope shifting on the vocoder's analysis spectrum, before resampling)
 //
 // Same algorithm as the JS formant-env.js; the design trade-offs are explained at the top of that file, this one only describes the method:
-//   envelope E = harmonic-peak interpolation → mel axis (257 points) with pre-emphasis → all-pole fit (order 40)
+//   envelope E = harmonic-peak interpolation → mel axis (257 points) with pre-emphasis → all-pole fit (order 40) → smoothing along the mel axis
 //   gain g(f) = E(f·a) / E(f), a = pitch ratio / formant ratio; at a = 1 the whole stage is bypassed
 //   time smoothing happens before the fit (moving average of the normalised spectrum); sudden loudness jumps adopt the new spectrum immediately
 #ifndef FORMANT_H
@@ -12,6 +12,7 @@
 #define FORMANT_ORDER 40          // all-pole order on the mel axis
 #define MEL_POINTS 257            // number of mel-grid points (2^n + 1)
 #define GRID_T (2 * (MEL_POINTS - 1))
+#define SMOOTH_POINTS 10          // smoothing of the fitted envelope along the mel axis: half width in grid points (raised cosine, 0 at ±11)
 #define MEL_K 1127.0
 #define MEL_F 700.0
 static inline double mel_of(double f) { return MEL_K * fm_log(1 + f / MEL_F); }
@@ -48,6 +49,8 @@ typedef struct {
   int flatBelow;                  // flatten below this grid point for the fit (below 120 Hz is bass / kick)
   double melMax;
   double r[FORMANT_ORDER + 1], lpc[FORMANT_ORDER + 1], lpcNext[FORMANT_ORDER + 1];
+  // smoothing of the fitted envelope: the weights, their sum, and the envelope extended at both ends by its end values
+  double smoothWeights[2 * SMOOTH_POINTS + 1], smoothSum, lnExtended[MEL_POINTS + 2 * SMOOTH_POINTS];
   FftD gridFft;
   double gridIn[GRID_T], gridOut[GRID_T];
 } Formant;
@@ -115,6 +118,11 @@ static void formant_init(Formant* f, double sampleRate, int L) {
     f->lnPreEmphasisHalf[i] = (float)(0.5 * fm_log(f->preEmphasis[i]));
   }
   f->flatBelow = imax(1, (int)fm_round((mel_of(120) / melMax) * (M - 1)));
+  f->smoothSum = 0;
+  for (int j = 0; j <= 2 * SMOOTH_POINTS; j++) {
+    f->smoothWeights[j] = 1 + fm_cos(PI * (j - SMOOTH_POINTS) / (SMOOTH_POINTS + 1));
+    f->smoothSum += f->smoothWeights[j];
+  }
   fftd_init(&f->gridFft, GRID_T);
   for (int k = 0; k < n; k++) grid_split((float)((mel_of(k * f->binHz) / melMax) * (M - 1)), &f->selfIndex[k], &f->selfFraction[k]);
   formant_build_warp(f);
@@ -332,6 +340,17 @@ static int formant_track(Formant* f, const float* mag, double elapsed) {
   for (int i = 0; i < M; i++) {
     const double re = i == 0 ? Y[0] : i == M - 1 ? Y[1] : Y[2 * i], im = i == 0 || i == M - 1 ? 0 : Y[2 * i + 1];
     f->lnEnvelope[i] = (float)(lnErrHalf - 0.5 * fm_log(re * re + im * im + 1e-300) - f->lnPreEmphasisHalf[i]);
+  }
+
+  // 7) smooth along the mel axis
+  const int W = SMOOTH_POINTS;
+  double* x = f->lnExtended;
+  for (int i = 0; i < W; i++) { x[i] = f->lnEnvelope[0]; x[M + W + i] = f->lnEnvelope[M - 1]; }
+  for (int i = 0; i < M; i++) x[i + W] = f->lnEnvelope[i];
+  for (int i = 0; i < M; i++) {
+    double v = 0;
+    for (int j = 0; j <= 2 * W; j++) v += f->smoothWeights[j] * x[i + j];
+    f->lnEnvelope[i] = (float)(v / f->smoothSum);
   }
   f->haveEnv = 1;
   return 1;

@@ -132,14 +132,15 @@ The top of the file outlines the algorithm and its references, and most threshol
 
 ### Formants (`formant-env.js` / `wasm/formant.h`)
 
-An envelope `E` is estimated on the vocoder's analysis spectrum: harmonic peak interpolation, then an all-pole fit on a mel axis.
+An envelope `E` is estimated on the vocoder's analysis spectrum: harmonic peak interpolation, an all-pole fit on a mel axis, then smoothing along that axis.
 Before resampling, each bin is multiplied by the gain `g(f) = E(f·val/fr) / E(f)`, where `val` is the pitch ratio and `fr` the formant ratio.
 
 - **Limits on the gain.** Per bin, +20 / −30 dB. It is left alone where the input or the output frequency is below 200 Hz and faded in until both are above 400 Hz. The whole gain is then renormalized to keep the overall energy, by at most ±12 dB.
 - **Smoothing in time** is done before the fit (average the spectra, then fit once). On a sudden rise in loudness (a drum hit, the start of a phrase) the new spectrum is used at once.
+- **Smoothing in frequency** is done after the fit: a raised cosine over ±10 of the 257 mel points. It keeps the partials of a mix from turning the gain into a moving comb, which sounds like a flanger, and makes the formant peaks slightly flatter (the figures are in [DESIGN.md](DESIGN.md#7-formants)).
 - **Channels.** Every channel shares the one gain computed from channel 0.
 - **Bypass.** When `val = fr` the gain is 1 and the stage is bypassed: with the formant switched off, or with a pitch shift and a formant shift that cancel. No envelope is measured during a bypass, and the first frame that passes bypassed drops the envelope (`forget`). When the stage comes back, the estimate starts from the sound of that moment, as it does in a new engine.
-- **Mixes.** Vocals and accompaniment share this one gain. In dense arrangements the accompaniment takes on a slight flanging, a known trade-off. Treating the two separately needs source separation: for separated songs the player can apply the formant to the vocals only (see [../player/README.md](../player/README.md#stem-separation)).
+- **Mixes.** Vocals and accompaniment share this one gain. In dense arrangements the accompaniment can still take on a slight flanging, a known trade-off: the smoothing reduces it but does not remove it. Treating the two separately needs source separation: for separated songs the player can apply the formant to the vocals only (see [../player/README.md](../player/README.md#stem-separation)).
 
 ### Output stages
 
@@ -187,9 +188,9 @@ The largest differences in a run of A1 and A2, song clip included:
 | wasm vs JS | mean spectral difference | energy-weighted | short-term level, 95th percentile | overall level |
 |---|---|---|---|---|
 | formant off | 0.09 dB | 0.04 dB | 0.36 dB | 0.01 dB |
-| formant on | 0.31 dB | 0.14 dB | 0.94 dB | 0.08 dB |
+| formant on | 0.33 dB | 0.26 dB | 1.23 dB | 0.14 dB |
 
-In the streaming part (B), both sides have exactly the same hop, queue length, consumed and readable sample counts at every step, and the overall level differs by at most 0.13 dB.
+In the streaming part (B), both sides have exactly the same hop, queue length, consumed and readable sample counts at every step, and the overall level differs by at most 0.14 dB.
 
 These tests catch changes in timbre, loudness and transients but not differences at the phase level; they do not replace listening.
 The test signals have content across the whole spectrum; on digitally clean, sparse material (two pure sines, for example) the two builds' formant stages can differ more than these figures show.
@@ -226,15 +227,15 @@ The metric is the error of each harmonic's amplitude against the ideal, with the
 
 | operation | no processing | formant processing |
 |---|---|---|
-| pitch +5, formants kept | 7.4 | 2.0 (−63) |
-| pitch −5, formants kept | 9.0 | 3.3 (−64) |
-| pitch +12, formants kept | 10.6 | 2.5 (−39) |
-| formant +5 | 9.1 | 3.2 (−63) |
-| formant −5 | 7.4 | 1.9 (−64) |
-| pitch +7, formant −3 | 10.5 | 2.5 (−55) |
-| pitch −12 kept / formant +12 | 21.6 / 22.1 | 16.9 / 17.0 |
+| pitch +5, formants kept | 7.4 | 2.7 (−64) |
+| pitch −5, formants kept | 9.0 | 4.0 (−64) |
+| pitch +12, formants kept | 10.6 | 3.6 (−39) |
+| formant +5 | 9.1 | 3.9 (−64) |
+| formant −5 | 7.4 | 2.7 (−64) |
+| pitch +7, formant −3 | 10.5 | 3.2 (−56) |
+| pitch −12 kept / formant +12 | 21.6 / 22.1 | 17.2 / 17.2 |
 
-The table is for all-pole shaped vowels. With Gaussian-peak shapes (which do not favor an all-pole fit) the average over the eight is 12.7 / 3.9.
+The table is for all-pole shaped vowels. With Gaussian-peak shapes (which do not favor an all-pole fit) the average over the eight is 12.7 / 4.7.
 The last row is an extreme case: the formants must move to where there was almost no energy, needing a boost of over 30 dB, limited by the +20 dB gain ceiling.
 These are metrics on synthetic signals, not the same as how it sounds.
 

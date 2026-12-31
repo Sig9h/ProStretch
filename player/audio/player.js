@@ -11,7 +11,7 @@
 //       The metronome's clicks (clickBus) skip the EQ and spectrum but go through the final limiter: added after every limiter, they would exceed 1 when they coincide with a loud drum (clipping distortion).
 // Export does not use this graph: it streams through stems/stem-stream.js (see ui/exporter.js).
 import { EQ_FREQS, EQ_Q, EQ_FULL_FREQS, eqType, eqPreamp, balanceGains, decodeWhole, releaseBuffers, stereoOf } from "../core.js";
-const ASSET_VER = 1;                     // the URLs of the worklet / worker / wasm carry this version (change it whenever they change, so browsers do not use stale cached files)
+const ASSET_VER = 2;                     // the URLs of the worklet / worker / wasm carry this version (change it whenever they change, so browsers do not use stale cached files)
 
 const FADE_IN = 0.07, FADE_OUT = 0.06, FADE_START = 0.012;     // seconds: fade-in on resume, fade-out on pause, fade-in when playing from the start
 
